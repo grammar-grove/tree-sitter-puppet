@@ -38,8 +38,9 @@ return
       (identifier)
       (identifier)))
   (require_statement
-    (string
-      (string_content)))
+    (parenthesized_expression
+      (string
+        (string_content))))
   (function_call
     (identifier)
     (string
@@ -250,3 +251,131 @@ $d -= 1
     (variable
       (identifier))
     (number)))
+
+================================================================================
+Parenthesized statement functions are values
+================================================================================
+
+notice ($a + 1) * 2
+fail ($a) - 1
+notice ($x).upcase
+return ($a) ? { 1 => 2 }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (binary_expression
+    (function_call
+      (identifier)
+      (binary_expression
+        (variable
+          (identifier))
+        (number)))
+    (number))
+  (binary_expression
+    (function_call
+      (identifier)
+      (variable
+        (identifier)))
+    (number))
+  (field_expression
+    (function_call
+      (identifier)
+      (variable
+        (identifier)))
+    (identifier))
+  (selector
+    (function_call
+      (identifier)
+      (variable
+        (identifier)))
+    (attribute
+      (number)
+      (number))))
+
+================================================================================
+Chaining keyword statements
+================================================================================
+
+notice('a') -> File['x']
+require('a') -> Class['b']
+include apache -> Class['x']
+File['x'] -> contain b
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (relation
+    (function_call
+      (identifier)
+      (string
+        (string_content)))
+    (resource_reference
+      (identifier)
+      (string
+        (string_content))))
+  (relation
+    (require_statement
+      (parenthesized_expression
+        (string
+          (string_content))))
+    (resource_reference
+      (identifier)
+      (string
+        (string_content))))
+  (relation
+    (include_statement
+      (identifier))
+    (resource_reference
+      (identifier)
+      (string
+        (string_content))))
+  (relation
+    (resource_reference
+      (identifier)
+      (string
+        (string_content)))
+    (contain_statement
+      (identifier))))
+
+================================================================================
+Parentheses around the first or every listed class
+================================================================================
+
+include ($a), b
+include('a', 'b')
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (include_statement
+    (parenthesized_expression
+      (variable
+        (identifier)))
+    (identifier))
+  (include_statement
+    (string
+      (string_content))
+    (string
+      (string_content))))
+
+================================================================================
+Function names starting a qualified name
+================================================================================
+
+include info::params
+info::x { 'a': }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (include_statement
+    (class_identifier
+      (identifier)
+      (identifier)))
+  (resource_declaration
+    (class_identifier
+      (identifier)
+      (identifier))
+    (string
+      (string_content))))

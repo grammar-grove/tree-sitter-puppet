@@ -20,6 +20,8 @@ Later upstream changes are applied by hand too, never merged; the
 
 - Puppet needs no separator between statements, so the grammar accepts some invalid text as several expressions, such
   as `unless $a { } elsif $b { }`. Reserved words are also accepted where a name is expected.
+- An assignment is accepted after an operator, as in `!$a = 1` and `$a and $b = 1`, which Puppet rejects: ruling it
+  out would need a second copy of the expression rules.
 - A heredoc body is taken to start at the first newline after its `@(TAG)` that falls between two tokens. A string or
   `/* */` comment that begins on that line and runs past its end delays the body, which is then read wrongly. Doing
   otherwise would split those tokens in the scanner.

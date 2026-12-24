@@ -599,12 +599,8 @@
     "fields": {},
     "children": {
       "multiple": true,
-      "required": false,
+      "required": true,
       "types": [
-        {
-          "type": "attribute",
-          "named": true
-        },
         {
           "type": "expression",
           "named": true
@@ -703,6 +699,10 @@
       "types": [
         {
           "type": "expression",
+          "named": true
+        },
+        {
+          "type": "resource_reference",
           "named": true
         }
       ]
@@ -834,12 +834,8 @@
     "fields": {},
     "children": {
       "multiple": true,
-      "required": false,
+      "required": true,
       "types": [
-        {
-          "type": "attribute",
-          "named": true
-        },
         {
           "type": "expression",
           "named": true
@@ -865,6 +861,10 @@
         },
         {
           "type": "resource_default",
+          "named": true
+        },
+        {
+          "type": "resource_reference",
           "named": true
         }
       ]
@@ -1074,11 +1074,23 @@
       "required": true,
       "types": [
         {
+          "type": "contain_statement",
+          "named": true
+        },
+        {
           "type": "expression",
           "named": true
         },
         {
+          "type": "include_statement",
+          "named": true
+        },
+        {
           "type": "relation",
+          "named": true
+        },
+        {
+          "type": "require_statement",
           "named": true
         },
         {
@@ -1087,6 +1099,10 @@
         },
         {
           "type": "resource_default",
+          "named": true
+        },
+        {
+          "type": "tag_statement",
           "named": true
         }
       ]
@@ -1098,12 +1114,8 @@
     "fields": {},
     "children": {
       "multiple": true,
-      "required": false,
+      "required": true,
       "types": [
-        {
-          "type": "attribute",
-          "named": true
-        },
         {
           "type": "expression",
           "named": true
@@ -1255,6 +1267,10 @@
         {
           "type": "expression",
           "named": true
+        },
+        {
+          "type": "resource_reference",
+          "named": true
         }
       ]
     }
@@ -1366,12 +1382,8 @@
     "fields": {},
     "children": {
       "multiple": true,
-      "required": false,
+      "required": true,
       "types": [
-        {
-          "type": "attribute",
-          "named": true
-        },
         {
           "type": "expression",
           "named": true

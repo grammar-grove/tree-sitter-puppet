@@ -78,3 +78,70 @@ $a = "${bread.upcase} ${prices['rye'][0]} ${if}"
       (string_content)
       (interpolation
         (identifier)))))
+
+================================================================================
+Keywords naming interpolated variables
+================================================================================
+
+$a = "${class} ${apply} ${class['a']} ${class.foo}"
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (assignment
+    (variable
+      (identifier))
+    (string
+      (interpolation
+        (identifier))
+      (string_content)
+      (interpolation
+        (identifier))
+      (string_content)
+      (interpolation
+        (resource_reference
+          (identifier)
+          (string
+            (string_content))))
+      (string_content)
+      (interpolation
+        (field_expression
+          (identifier)
+          (identifier))))))
+
+================================================================================
+Qualified variable names in strings
+================================================================================
+
+$a = "$apache::conf_dir/conf.d"
+$b = "$a::$b"
+$c = "$a:: x"
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (assignment
+    (variable
+      (identifier))
+    (string
+      (variable
+        (class_identifier
+          (identifier)
+          (identifier)))
+      (string_content)))
+  (assignment
+    (variable
+      (identifier))
+    (string
+      (variable
+        (identifier))
+      (string_content)
+      (variable
+        (identifier))))
+  (assignment
+    (variable
+      (identifier))
+    (string
+      (variable
+        (identifier))
+      (string_content))))

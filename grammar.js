@@ -52,6 +52,8 @@ module.exports = grammar({
     $._lone_dollar,
     // A `(` on the line of the token before it, which makes it a call.
     $._call_paren,
+    // A `::` in a variable name that a name follows: in a string, any other is text.
+    $._variable_separator,
     $._error_sentinel,
   ],
 
@@ -76,20 +78,33 @@ module.exports = grammar({
         $.function_declaration,
         $.plan_definition,
         $.type_declaration,
+        $._keyword_statement,
+        $._operand,
+        $.relation,
+      ),
+
+    // Statements that open with a keyword. They can be chained, but are not values.
+    _keyword_statement: ($) =>
+      choice(
         $.require_statement,
         $.include_statement,
         $.contain_statement,
         $.tag_statement,
         alias($._statement_call, $.function_call),
-        $._operand,
-        $.relation,
       ),
 
     // Resource expressions are not part of `expression`: `if $a == Foo {` would be ambiguous.
     _operand: ($) => choice($.expression, $.resource_declaration, $.resource_default),
 
     relation: ($) =>
-      prec.left(PREC.RELATION, seq(choice($._operand, $.relation), choice("->", "~>", "<-", "<~"), $._operand)),
+      prec.left(
+        PREC.RELATION,
+        seq(
+          choice($._operand, $._keyword_statement, $.relation),
+          choice("->", "~>", "<-", "<~"),
+          choice($._operand, $._keyword_statement),
+        ),
+      ),
 
     block: ($) => seq("{", repeat($.statement), "}"),
 
@@ -169,15 +184,17 @@ module.exports = grammar({
 
     tag_statement: ($) => seq("tag", $._statement_arguments),
 
-    _statement_arguments: ($) => choice(prec.right(sep1($.expression, ",")), $._arguments),
-
-    _statement_call: ($) =>
-      prec.right(
-        seq(
-          alias(choice(...STATEMENT_FUNCTIONS), $.identifier),
-          optional(choice(seq($._arguments, optional($.lambda)), sep1($.expression, ","))),
-        ),
+    // `include($a), $b` lists two values, and `include($a, $b)` lists them in parentheses.
+    _statement_arguments: ($) =>
+      choice(
+        prec.right(sep1($.expression, ",")),
+        seq("(", $.expression, ",", optional(seq(sep1($.expression, ","), optional(","))), ")"),
       ),
+
+    // Without parentheses; with them it is an ordinary `function_call`, which is a value.
+    _statement_call: ($) => prec.right(1, seq($._statement_function, optional(sep1($.expression, ",")))),
+
+    _statement_function: ($) => alias(choice(...STATEMENT_FUNCTIONS), $.identifier),
 
     // Trailing `key => value` arguments form a hash without braces.
     _arguments: ($) => seq(alias($._call_paren, "("), optional(seq(sep1($._argument, ","), optional(","))), ")"),
@@ -313,6 +330,7 @@ module.exports = grammar({
         $.resource_collector,
         $.variable,
         $._identifier,
+        $._statement_function,
         $.array,
         $.hash,
         $.literal,
@@ -373,9 +391,9 @@ module.exports = grammar({
       choice(
         seq(
           alias($._variable_name, $.identifier),
-          repeat1(seq(token.immediate("::"), alias($._variable_name, $.identifier))),
+          repeat1(seq(alias($._variable_separator, "::"), alias($._variable_name, $.identifier))),
         ),
-        repeat1(seq(token.immediate("::"), alias($._variable_name, $.identifier))),
+        repeat1(seq(alias($._variable_separator, "::"), alias($._variable_name, $.identifier))),
       ),
 
     array: ($) => seq("[", optional(seq(sep1($.expression, ","), optional(","))), "]"),
@@ -442,16 +460,19 @@ module.exports = grammar({
     escape_sequence: (_) =>
       token.immediate(seq("\\", choice(/[^u\r]/, /\r\n?/, /u[0-9a-fA-F]{4}/, /u\{[0-9a-fA-F]+\}/, "u"))),
 
-    interpolation: ($) =>
-      seq(
-        "${",
-        choice(
-          $._operand,
-          // `${if}` is the variable `$if`.
-          alias(choice("if", "unless", "case"), $.identifier),
-        ),
-        "}",
+    interpolation: ($) => seq("${", choice($._operand, $._keyword_variable), "}"),
+
+    // In `${if}`, `${class['a']}` and `${apply.foo}` a keyword names a variable.
+    _keyword_variable: ($) =>
+      choice(
+        alias(choice("if", "unless", "case", "class", "apply"), $.identifier),
+        alias($._keyword_access, $.resource_reference),
+        alias($._keyword_field, $.field_expression),
       ),
+
+    _keyword_access: ($) => seq($._keyword_variable, $._open_bracket, sep1($.expression, ","), optional(","), "]"),
+
+    _keyword_field: ($) => seq($._keyword_variable, ".", $._identifier),
 
     // The body follows the line that holds `@(TAG)`, so it can appear between any two tokens.
     heredoc_body: ($) =>
@@ -478,7 +499,7 @@ module.exports = grammar({
       prec.right(
         1,
         seq(
-          choice(seq($.identifier, $._name_separator), "::"),
+          choice(seq(choice($.identifier, $._statement_function), $._name_separator), "::"),
           $.identifier,
           repeat(seq($._name_separator, $.identifier)),
         ),

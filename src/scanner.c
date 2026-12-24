@@ -16,6 +16,7 @@ enum TokenType {
     HEREDOC_END,
     LONE_DOLLAR,
     CALL_PAREN,
+    VARIABLE_SEPARATOR,
     ERROR_SENTINEL,
 };
 
@@ -223,14 +224,14 @@ static bool scan_end_marker(const Heredoc *heredoc, TSLexer *lexer, bool *consum
 }
 
 // Returns a run of literal text, or the end marker when the body has no text left.
-static bool scan_body(Scanner *scanner, TSLexer *lexer, uint8_t depth) {
+// `has_content` says that the caller has already consumed text of the current line.
+static bool scan_body(Scanner *scanner, TSLexer *lexer, uint8_t depth, bool has_content) {
     int32_t offset = find_record(scanner, depth - 1, true);
     if (offset < 0) {
         return false;
     }
     Heredoc heredoc;
     read_record(scanner, offset, &heredoc);
-    bool has_content = false;
     bool line_start = lexer->get_column(lexer) == 0;
 
     while (!lexer->eof(lexer)) {
@@ -316,8 +317,24 @@ bool tree_sitter_puppet_external_scanner_scan(void *payload, TSLexer *lexer, con
     }
 
     uint8_t depth = depth_of(scanner);
-    if (depth > 0 && (valid_symbols[HEREDOC_CONTENT] || valid_symbols[HEREDOC_END])) {
-        return scan_body(scanner, lexer, depth);
+    bool in_body = depth > 0 && (valid_symbols[HEREDOC_CONTENT] || valid_symbols[HEREDOC_END]);
+
+    if (valid_symbols[VARIABLE_SEPARATOR] && lexer->lookahead == ':') {
+        advance(lexer);
+        if (lexer->lookahead == ':') {
+            advance(lexer);
+            lexer->mark_end(lexer);
+            if (lexer->lookahead == '_' || (lexer->lookahead < 128 && iswalnum(lexer->lookahead))) {
+                lexer->result_symbol = VARIABLE_SEPARATOR;
+                return true;
+            }
+        }
+        // Not a separator. In a heredoc body the colons begin its text.
+        return in_body && scan_body(scanner, lexer, depth, true);
+    }
+
+    if (in_body) {
+        return scan_body(scanner, lexer, depth, false);
     }
 
     // Checked before any whitespace is skipped: inside a string, whitespace is content.

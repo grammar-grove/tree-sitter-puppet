@@ -271,3 +271,35 @@ $a = "${@(MENU)}"
 --------------------------------------------------------------------------------
 
 
+
+================================================================================
+Qualified variable names in a heredoc
+================================================================================
+
+$x = @("END")
+  $apache::conf_dir/conf.d
+  $a:: tail
+  $b:c
+  | END
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (assignment
+    (variable
+      (identifier))
+    (heredoc_start))
+  (heredoc_body
+    (heredoc_content)
+    (variable
+      (class_identifier
+        (identifier)
+        (identifier)))
+    (heredoc_content)
+    (variable
+      (identifier))
+    (heredoc_content)
+    (variable
+      (identifier))
+    (heredoc_content)
+    (heredoc_end)))
