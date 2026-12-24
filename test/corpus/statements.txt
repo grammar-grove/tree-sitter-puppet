@@ -1,0 +1,252 @@
+================================================================================
+Calls without parentheses
+================================================================================
+
+notice 'open', 2
+fail "no ${flour}"
+realize User['baker']
+include bakery::oven, bakery::till
+require ('bakery')
+err 'burnt'
+return
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_call
+    (identifier)
+    (string
+      (string_content))
+    (number))
+  (function_call
+    (identifier)
+    (string
+      (string_content)
+      (interpolation
+        (identifier))))
+  (function_call
+    (identifier)
+    (resource_reference
+      (identifier)
+      (string
+        (string_content))))
+  (include_statement
+    (class_identifier
+      (identifier)
+      (identifier))
+    (class_identifier
+      (identifier)
+      (identifier)))
+  (require_statement
+    (string
+      (string_content)))
+  (function_call
+    (identifier)
+    (string
+      (string_content)))
+  (function_call
+    (identifier)))
+
+================================================================================
+A parenthesis on the next line starts an expression
+================================================================================
+
+$a = $price
+($a)
+$b = round ($a)
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (assignment
+    (variable
+      (identifier))
+    (variable
+      (identifier)))
+  (parenthesized_expression
+    (variable
+      (identifier)))
+  (assignment
+    (variable
+      (identifier))
+    (function_call
+      (identifier)
+      (variable
+        (identifier)))))
+
+================================================================================
+A bracket after a space starts an array
+================================================================================
+
+$a = $loaves[0]
+$b = $loaves [0]
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (assignment
+    (variable
+      (identifier))
+    (resource_reference
+      (variable
+        (identifier))
+      (number)))
+  (assignment
+    (variable
+      (identifier))
+    (variable
+      (identifier)))
+  (array
+    (number)))
+
+================================================================================
+Trailing hash arguments
+================================================================================
+
+run_task('bake', $oven, heat => 200, '_catch_errors' => true)
+$t = Struct['name' => String]
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_call
+    (identifier)
+    (string
+      (string_content))
+    (variable
+      (identifier))
+    (attribute
+      (identifier)
+      (number))
+    (attribute
+      (string
+        (string_content))
+      (boolean)))
+  (assignment
+    (variable
+      (identifier))
+    (resource_reference
+      (identifier)
+      (attribute
+        (string
+          (string_content))
+        (identifier)))))
+
+================================================================================
+Words used as attribute names
+================================================================================
+
+exec { 'knead':
+  unless => 'true',
+  if     => 1,
+  case   => 2,
+  type   => 3,
+  apply  => 4,
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (resource_declaration
+    (identifier)
+    (string
+      (string_content))
+    (attribute
+      (identifier)
+      (string
+        (string_content)))
+    (attribute
+      (identifier)
+      (number))
+    (attribute
+      (identifier)
+      (number))
+    (attribute
+      (identifier)
+      (number))
+    (attribute
+      (identifier)
+      (number))))
+
+================================================================================
+Defaults in resource titles and case options
+================================================================================
+
+file {
+  default: mode => '0644';
+  '/menu': ;
+}
+case $day {
+  default, 'sun': { }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (resource_declaration
+    (identifier)
+    (default)
+    (attribute
+      (identifier)
+      (string
+        (string_content)))
+    (string
+      (string_content)))
+  (case_statement
+    (variable
+      (identifier))
+    (case_item
+      (default)
+      (string
+        (string_content))
+      (block))))
+
+================================================================================
+Overrides of collected resources
+================================================================================
+
+User <| title == 'baker' |> { shell => '/bin/sh' }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (resource_default
+    (resource_collector
+      (identifier)
+      (search_expression
+        (identifier)
+        (string
+          (string_content))))
+    (attribute
+      (identifier)
+      (string
+        (string_content)))))
+
+================================================================================
+Multiple assignment
+================================================================================
+
+[$a, [$b, $c]] = [1, [2, 3]]
+$d -= 1
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (assignment
+    (array
+      (variable
+        (identifier))
+      (array
+        (variable
+          (identifier))
+        (variable
+          (identifier))))
+    (array
+      (number)
+      (array
+        (number)
+        (number))))
+  (assignment
+    (variable
+      (identifier))
+    (number)))

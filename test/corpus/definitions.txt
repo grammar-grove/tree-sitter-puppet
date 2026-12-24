@@ -19,7 +19,7 @@ class bakery::oven (
       (identifier))
     (parameter_list
       (parameter
-        (array_type
+        (composite_type
           (builtin_type)
           (number))
         (variable
@@ -33,9 +33,9 @@ class bakery::oven (
           (identifier))
         (undef))
       (parameter
-        (array_type
+        (composite_type
           (builtin_type)
-          (array_type
+          (composite_type
             (builtin_type)
             (number))
           (number))
@@ -75,9 +75,9 @@ type Bakery::Crust = Enum['soft', 'hard']
       (identifier))
     (parameter_list
       (parameter
-        (array_type
+        (composite_type
           (builtin_type)
-          (array_type
+          (composite_type
             (builtin_type)
             (unary_expression
               (number)))

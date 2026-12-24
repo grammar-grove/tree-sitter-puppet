@@ -4,12 +4,14 @@
   (block)
   (defined_resource_type)
   (parameter_list)
-  (attribute_type_entry)
   (class_definition)
   (node_definition)
   (resource_declaration)
   (selector)
   (iterator_statement)
+  (lambda)
+  (function_declaration)
+  (plan_definition)
   (case_statement)
   (hash)
   (array)
@@ -35,6 +37,9 @@
 (parameter (variable) @local.definition)
 
 (class_definition
+  [(identifier) (class_identifier)] @local.definition)
+
+(plan_definition
   [(identifier) (class_identifier)] @local.definition)
 
 (node_definition

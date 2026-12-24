@@ -1,4 +1,4 @@
-; Puppet manifests declare classes, defined types, functions and node definitions; resource
+; Puppet manifests declare classes, defined types, functions, plans and node definitions; resource
 ; declarations, `include` and `inherits` refer to them.
 
 ; `class greeter (...) { ... }` and `class greeter::install { ... }`
@@ -9,6 +9,9 @@
 
 ; `function greeter::url(String $host) >> String { ... }`
 (function_declaration . [(identifier) (class_identifier)] @name) @definition.function
+
+; `plan greeter::deploy(TargetSpec $targets) { ... }`
+(plan_definition . [(identifier) (class_identifier)] @name) @definition.function
 
 ; `node 'web01.example.com' { ... }` and `node default { ... }`
 (node_definition

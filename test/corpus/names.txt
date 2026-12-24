@@ -1,0 +1,95 @@
+================================================================================
+Qualified names
+================================================================================
+
+include bakery::oven::heat
+::bakery::till { 'a': }
+type Bakery::Status = Bakery::Http::Status
+$x = $::bakery::oven::heat
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (include_statement
+    (class_identifier
+      (identifier)
+      (identifier)
+      (identifier)))
+  (resource_declaration
+    (class_identifier
+      (identifier)
+      (identifier))
+    (string
+      (string_content)))
+  (type_declaration
+    (class_identifier
+      (identifier)
+      (identifier))
+    (class_identifier
+      (identifier)
+      (identifier)
+      (identifier)))
+  (assignment
+    (variable
+      (identifier))
+    (variable
+      (class_identifier
+        (identifier)
+        (identifier)
+        (identifier)))))
+
+================================================================================
+Hyphenated bare words and variable names
+================================================================================
+
+$a = $rye-1
+$b = { display-name => $c }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (assignment
+    (variable
+      (identifier))
+    (binary_expression
+      (variable
+        (identifier))
+      (number)))
+  (assignment
+    (variable
+      (identifier))
+    (hash
+      (attribute
+        (identifier)
+        (variable
+          (identifier))))))
+
+================================================================================
+Numbers
+================================================================================
+
+$a = [0, 017, 0x1F, 1.5, 1.5e+3, 2e8, -2.5]
+3.each |$i| { }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (assignment
+    (variable
+      (identifier))
+    (array
+      (number)
+      (number)
+      (number)
+      (float)
+      (float)
+      (float)
+      (unary_expression
+        (float))))
+  (iterator_statement
+    (field_expression
+      (number)
+      (identifier))
+    (variable
+      (identifier))
+    (block)))

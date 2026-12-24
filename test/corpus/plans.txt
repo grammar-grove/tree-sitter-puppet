@@ -1,0 +1,90 @@
+================================================================================
+Plan with apply block
+================================================================================
+
+plan bakery::deploy(
+  TargetSpec $ovens,
+  Optional[Bakery::Heat] $heat = undef,
+) {
+  apply($ovens, '_catch_errors' => true) {
+    package { 'yeast': }
+  }
+  $loaves = background('proof') || { true }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (plan_definition
+    (class_identifier
+      (identifier)
+      (identifier))
+    (parameter_list
+      (parameter
+        (identifier)
+        (variable
+          (identifier)))
+      (parameter
+        (composite_type
+          (identifier)
+          (class_identifier
+            (identifier)
+            (identifier)))
+        (variable
+          (identifier))
+        (undef)))
+    (block
+      (apply_expression
+        (variable
+          (identifier))
+        (attribute
+          (string
+            (string_content))
+          (boolean))
+        (block
+          (resource_declaration
+            (identifier)
+            (string
+              (string_content)))))
+      (assignment
+        (variable
+          (identifier))
+        (function_call
+          (identifier)
+          (string
+            (string_content))
+          (lambda
+            (block
+              (boolean))))))))
+
+================================================================================
+Lambdas with defaults, captured rest and return type
+================================================================================
+
+$a = $loaves.map |$k, Integer $v = 2, *$rest| >> String { $k }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (assignment
+    (variable
+      (identifier))
+    (iterator_statement
+      (field_expression
+        (variable
+          (identifier))
+        (identifier))
+      (variable
+        (identifier))
+      (parameter
+        (builtin_type)
+        (variable
+          (identifier))
+        (number))
+      (parameter
+        (variable
+          (identifier)))
+      (builtin_type)
+      (block
+        (variable
+          (identifier))))))

@@ -1,0 +1,80 @@
+================================================================================
+A hash sign before an escape
+================================================================================
+
+$a = "# menu\n"
+$b = '# rye \ wheat'
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (assignment
+    (variable
+      (identifier))
+    (string
+      (string_content)
+      (escape_sequence)))
+  (assignment
+    (variable
+      (identifier))
+    (string
+      (string_content)
+      (string_content)
+      (string_content))))
+
+================================================================================
+Backslashes
+================================================================================
+
+$a = "C:\q\n"
+$b = 'it\'s \n \\'
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (assignment
+    (variable
+      (identifier))
+    (string
+      (string_content)
+      (string_content)
+      (escape_sequence)))
+  (assignment
+    (variable
+      (identifier))
+    (string
+      (string_content)
+      (escape_sequence)
+      (string_content)
+      (string_content)
+      (string_content)
+      (escape_sequence))))
+
+================================================================================
+Interpolated accesses and calls
+================================================================================
+
+$a = "${bread.upcase} ${prices['rye'][0]} ${if}"
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (assignment
+    (variable
+      (identifier))
+    (string
+      (interpolation
+        (field_expression
+          (identifier)
+          (identifier)))
+      (string_content)
+      (interpolation
+        (resource_reference
+          (resource_reference
+            (identifier)
+            (string
+              (string_content)))
+          (number)))
+      (string_content)
+      (interpolation
+        (identifier)))))

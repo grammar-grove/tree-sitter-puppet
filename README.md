@@ -16,7 +16,17 @@ own. Upstream pull requests 20 (Matthew Tejo) and 22 (cristian-gherghina) were a
 Later upstream changes are applied by hand too, never merged; the
 [polyrepo](https://github.com/grammar-grove/polyrepo) records the last reviewed commit.
 
-A heredoc opened inside an interpolation of another heredoc's body is not supported.
+## Known limitations
+
+- Puppet needs no separator between statements, so the grammar accepts some invalid text as several expressions, such
+  as `unless $a { } elsif $b { }`. Reserved words are also accepted where a name is expected.
+- A heredoc body is taken to start at the first newline after its `@(TAG)` that falls between two tokens. A string or
+  `/* */` comment that begins on that line and runs past its end delays the body, which is then read wrongly. Doing
+  otherwise would split those tokens in the scanner.
+- Heredocs are limited to a tag of 64 characters, and pending and open tags to the 1024 bytes of scanner state.
+- The `application`, `site`, `produces` and `consumes` constructs, removed in Puppet 7, are not parsed.
+- Resource expressions are parsed as statements, chain operands, parenthesized expressions and interpolations, not as
+  other values, such as `$a = file { 'x': }`: otherwise `if $a == Foo {` would be ambiguous.
 
 ## Use
 

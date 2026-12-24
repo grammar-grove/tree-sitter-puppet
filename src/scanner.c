@@ -15,6 +15,7 @@ enum TokenType {
     HEREDOC_CONTENT,
     HEREDOC_END,
     LONE_DOLLAR,
+    CALL_PAREN,
     ERROR_SENTINEL,
 };
 
@@ -32,20 +33,44 @@ enum {
 
 #define MAX_TAG_LENGTH 64
 
-// Serialized layout: in_body, then for each pending heredoc: flags, tag length, tag code points.
+// The pending and open heredocs in declaration order, each stored as: level, open, flags, tag
+// length, tag code points. The level is the number of heredoc bodies open where it was declared,
+// so a heredoc declared inside an interpolation of a body is nested one deeper.
 typedef struct {
-    Array(uint8_t) pending;
-    bool in_body;
+    Array(uint8_t) heredocs;
 } Scanner;
 
-#define HEADER_SIZE 1
-#define MAX_PENDING_BYTES (TREE_SITTER_SERIALIZATION_BUFFER_SIZE - HEADER_SIZE)
+enum { LEVEL, OPEN, FLAGS, LENGTH, RECORD_HEADER };
 
 typedef struct {
     uint8_t flags;
     uint8_t length;
     int32_t tag[MAX_TAG_LENGTH];
 } Heredoc;
+
+static inline uint32_t record_size(const uint8_t *record) {
+    return RECORD_HEADER + record[LENGTH] * (uint32_t)sizeof(int32_t);
+}
+
+// The number of heredoc bodies that are open.
+static uint8_t depth_of(const Scanner *scanner) {
+    uint8_t depth = 0;
+    for (uint32_t i = 0; i < scanner->heredocs.size; i += record_size(&scanner->heredocs.contents[i])) {
+        depth += scanner->heredocs.contents[i + OPEN];
+    }
+    return depth;
+}
+
+// The offset of the first record with this level and open state, or -1.
+static int32_t find_record(const Scanner *scanner, uint8_t level, bool open) {
+    for (uint32_t i = 0; i < scanner->heredocs.size; i += record_size(&scanner->heredocs.contents[i])) {
+        const uint8_t *record = &scanner->heredocs.contents[i];
+        if (record[LEVEL] == level && record[OPEN] == open) {
+            return (int32_t)i;
+        }
+    }
+    return -1;
+}
 
 static inline void advance(TSLexer *lexer) { lexer->advance(lexer, false); }
 
@@ -145,27 +170,31 @@ static bool scan_start(Scanner *scanner, TSLexer *lexer) {
     }
     advance(lexer);
 
-    size_t size = 2 + heredoc.length * sizeof(int32_t);
-    if (scanner->pending.size + size > MAX_PENDING_BYTES) {
+    size_t size = RECORD_HEADER + heredoc.length * sizeof(int32_t);
+    if (scanner->heredocs.size + size > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) {
         return false;
     }
-    array_push(&scanner->pending, heredoc.flags);
-    array_push(&scanner->pending, heredoc.length);
-    array_extend(&scanner->pending, heredoc.length * sizeof(int32_t), (const uint8_t *)heredoc.tag);
+    array_push(&scanner->heredocs, depth_of(scanner));
+    array_push(&scanner->heredocs, 0);
+    array_push(&scanner->heredocs, heredoc.flags);
+    array_push(&scanner->heredocs, heredoc.length);
+    array_extend(&scanner->heredocs, heredoc.length * sizeof(int32_t), (const uint8_t *)heredoc.tag);
     lexer->result_symbol = HEREDOC_START;
     return true;
 }
 
-static void first_pending(const Scanner *scanner, Heredoc *heredoc) {
-    heredoc->flags = scanner->pending.contents[0];
-    heredoc->length = scanner->pending.contents[1];
-    memcpy(heredoc->tag, scanner->pending.contents + 2, heredoc->length * sizeof(int32_t));
+static void read_record(const Scanner *scanner, uint32_t offset, Heredoc *heredoc) {
+    const uint8_t *record = &scanner->heredocs.contents[offset];
+    heredoc->flags = record[FLAGS];
+    heredoc->length = record[LENGTH];
+    memcpy(heredoc->tag, record + RECORD_HEADER, heredoc->length * sizeof(int32_t));
 }
 
-static void pop_pending(Scanner *scanner) {
-    uint32_t size = 2 + scanner->pending.contents[1] * (uint32_t)sizeof(int32_t);
-    memmove(scanner->pending.contents, scanner->pending.contents + size, scanner->pending.size - size);
-    scanner->pending.size -= size;
+static void remove_record(Scanner *scanner, uint32_t offset) {
+    uint8_t *record = &scanner->heredocs.contents[offset];
+    uint32_t size = record_size(record);
+    memmove(record, record + size, scanner->heredocs.size - offset - size);
+    scanner->heredocs.size -= size;
 }
 
 // Consumes a line up to its newline if it is the end marker of `heredoc`. On failure it has
@@ -194,9 +223,13 @@ static bool scan_end_marker(const Heredoc *heredoc, TSLexer *lexer, bool *consum
 }
 
 // Returns a run of literal text, or the end marker when the body has no text left.
-static bool scan_body(Scanner *scanner, TSLexer *lexer) {
+static bool scan_body(Scanner *scanner, TSLexer *lexer, uint8_t depth) {
+    int32_t offset = find_record(scanner, depth - 1, true);
+    if (offset < 0) {
+        return false;
+    }
     Heredoc heredoc;
-    first_pending(scanner, &heredoc);
+    read_record(scanner, offset, &heredoc);
     bool has_content = false;
     bool line_start = lexer->get_column(lexer) == 0;
 
@@ -209,9 +242,12 @@ static bool scan_body(Scanner *scanner, TSLexer *lexer) {
                     lexer->result_symbol = HEREDOC_CONTENT;
                     return true;
                 }
+                // A heredoc declared in an interpolation of this body must have had its own.
+                if (find_record(scanner, depth, false) >= 0) {
+                    return false;
+                }
                 lexer->mark_end(lexer);
-                pop_pending(scanner);
-                scanner->in_body = false;
+                remove_record(scanner, offset);
                 lexer->result_symbol = HEREDOC_END;
                 return true;
             }
@@ -253,27 +289,23 @@ void *tree_sitter_puppet_external_scanner_create(void) { return ts_calloc(1, siz
 
 void tree_sitter_puppet_external_scanner_destroy(void *payload) {
     Scanner *scanner = (Scanner *)payload;
-    array_delete(&scanner->pending);
+    array_delete(&scanner->heredocs);
     ts_free(scanner);
 }
 
 unsigned tree_sitter_puppet_external_scanner_serialize(void *payload, char *buffer) {
     Scanner *scanner = (Scanner *)payload;
-    if (scanner->pending.size == 0) {
-        return 0;
+    if (scanner->heredocs.size > 0) {
+        memcpy(buffer, scanner->heredocs.contents, scanner->heredocs.size);
     }
-    buffer[0] = (char)scanner->in_body;
-    memcpy(buffer + HEADER_SIZE, scanner->pending.contents, scanner->pending.size);
-    return HEADER_SIZE + scanner->pending.size;
+    return scanner->heredocs.size;
 }
 
 void tree_sitter_puppet_external_scanner_deserialize(void *payload, const char *buffer, unsigned length) {
     Scanner *scanner = (Scanner *)payload;
-    array_clear(&scanner->pending);
-    scanner->in_body = false;
-    if (length > HEADER_SIZE) {
-        scanner->in_body = buffer[0] != 0;
-        array_extend(&scanner->pending, length - HEADER_SIZE, (const uint8_t *)buffer + HEADER_SIZE);
+    array_clear(&scanner->heredocs);
+    if (length > 0) {
+        array_extend(&scanner->heredocs, length, (const uint8_t *)buffer);
     }
 }
 
@@ -283,8 +315,9 @@ bool tree_sitter_puppet_external_scanner_scan(void *payload, TSLexer *lexer, con
         return false;
     }
 
-    if (scanner->in_body && (valid_symbols[HEREDOC_CONTENT] || valid_symbols[HEREDOC_END])) {
-        return scan_body(scanner, lexer);
+    uint8_t depth = depth_of(scanner);
+    if (depth > 0 && (valid_symbols[HEREDOC_CONTENT] || valid_symbols[HEREDOC_END])) {
+        return scan_body(scanner, lexer, depth);
     }
 
     // Checked before any whitespace is skipped: inside a string, whitespace is content.
@@ -294,20 +327,32 @@ bool tree_sitter_puppet_external_scanner_scan(void *payload, TSLexer *lexer, con
         return !follows_interpolation_dollar(lexer->lookahead);
     }
 
-    bool awaits_body = !scanner->in_body && scanner->pending.size > 0 && valid_symbols[HEREDOC_BODY_START];
+    int32_t next = valid_symbols[HEREDOC_BODY_START] ? find_record(scanner, depth, false) : -1;
+    bool new_line = false;
     while (iswspace(lexer->lookahead)) {
-        if (awaits_body && lexer->lookahead == '\n') {
-            skip(lexer);
+        bool newline = lexer->lookahead == '\n';
+        new_line = new_line || newline;
+        skip(lexer);
+        if (next >= 0 && newline) {
             lexer->mark_end(lexer);
-            scanner->in_body = true;
+            scanner->heredocs.contents[next + OPEN] = 1;
             lexer->result_symbol = HEREDOC_BODY_START;
             return true;
         }
-        skip(lexer);
+    }
+    // The file ends before the body: open it, so that its missing end is an error.
+    if (next >= 0 && lexer->eof(lexer)) {
+        scanner->heredocs.contents[next + OPEN] = 1;
+        lexer->result_symbol = HEREDOC_BODY_START;
+        return true;
     }
 
-    // A heredoc inside an interpolation of another heredoc's body is not supported.
-    if (valid_symbols[HEREDOC_START] && !scanner->in_body && lexer->lookahead == '@') {
+    if (valid_symbols[CALL_PAREN] && !new_line && lexer->lookahead == '(') {
+        advance(lexer);
+        lexer->result_symbol = CALL_PAREN;
+        return true;
+    }
+    if (valid_symbols[HEREDOC_START] && lexer->lookahead == '@') {
         return scan_start(scanner, lexer);
     }
     return false;

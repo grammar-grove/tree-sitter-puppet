@@ -22,6 +22,8 @@
   "node"
   "type"
   "tag"
+  "plan"
+  "apply"
 ] @keyword
 
 [
@@ -58,7 +60,7 @@
   "function" . (identifier) @function)
 
 (function_call
-  (identifier) @function.call "(")
+  . (identifier) @function.call)
 
 (function_call
   (field_expression "." (identifier) @method.call) "(")
@@ -76,6 +78,12 @@
 
 (defined_resource_type
   "define" . (class_identifier (identifier) @method . ))
+
+(plan_definition
+  "plan" . (identifier) @function)
+
+(plan_definition
+  "plan" . (class_identifier (identifier) @method . ))
 
 ; Types
 
@@ -119,6 +127,7 @@
 [
   "="
   "+="
+  "-="
   "->"
   "~>"
   "<-"
