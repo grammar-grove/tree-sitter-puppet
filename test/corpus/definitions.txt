@@ -1,0 +1,200 @@
+================================================================================
+Class with typed parameters and inheritance
+================================================================================
+
+class bakery::oven (
+  Integer[0] $trays = 4,
+  Optional[String] $label = undef,
+  Array[String[1], 0] $breads = [],
+) inherits bakery::kitchen {
+  $ready = true
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (class_definition
+    (class_identifier
+      (identifier)
+      (identifier))
+    (parameter_list
+      (parameter
+        (array_type
+          (builtin_type)
+          (number))
+        (variable
+          (identifier))
+        (number))
+      (parameter
+        (composite_type
+          (identifier)
+          (builtin_type))
+        (variable
+          (identifier))
+        (undef))
+      (parameter
+        (array_type
+          (builtin_type)
+          (array_type
+            (builtin_type)
+            (number))
+          (number))
+        (variable
+          (identifier))
+        (array)))
+    (class_inherits
+      (class_identifier
+        (identifier)
+        (identifier)))
+    (block
+      (assignment
+        (variable
+          (identifier))
+        (boolean)))))
+
+================================================================================
+Defined type, function and type alias
+================================================================================
+
+define bakery::loaf (Variant[Integer[-1], Float] $weight = 1.5) {
+  notice($title)
+}
+
+function bakery::label(String $name) >> String {
+  "loaf ${name}"
+}
+
+type Bakery::Crust = Enum['soft', 'hard']
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (defined_resource_type
+    (class_identifier
+      (identifier)
+      (identifier))
+    (parameter_list
+      (parameter
+        (array_type
+          (builtin_type)
+          (array_type
+            (builtin_type)
+            (unary_expression
+              (number)))
+          (builtin_type))
+        (variable
+          (identifier))
+        (float)))
+    (block
+      (function_call
+        (identifier)
+        (variable
+          (identifier)))))
+  (function_declaration
+    (class_identifier
+      (identifier)
+      (identifier))
+    (parameter_list
+      (parameter
+        (builtin_type)
+        (variable
+          (identifier))))
+    (builtin_type)
+    (block
+      (string
+        (string_content)
+        (interpolation
+          (identifier)))))
+  (type_declaration
+    (class_identifier
+      (identifier)
+      (identifier))
+    (composite_type
+      (identifier)
+      (string
+        (string_content))
+      (string
+        (string_content)))))
+
+================================================================================
+Node definitions
+================================================================================
+
+node 'oven.example.test', default {
+}
+
+node /^till\d+$/ {
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (node_definition
+    (node_name
+      (string
+        (string_content)))
+    (node_name
+      (default))
+    (block))
+  (node_definition
+    (node_name
+      (regex))
+    (block)))
+
+================================================================================
+Function body ending in a bare value
+================================================================================
+
+function bakery::yes() { true }
+function bakery::first($list) { $list[0] }
+function bakery::no($flag) { !$flag }
+function bakery::twice($n) { $n * 2 }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (class_identifier
+      (identifier)
+      (identifier))
+    (parameter_list)
+    (block
+      (boolean)))
+  (function_declaration
+    (class_identifier
+      (identifier)
+      (identifier))
+    (parameter_list
+      (parameter
+        (variable
+          (identifier))))
+    (block
+      (resource_reference
+        (variable
+          (identifier))
+        (number))))
+  (function_declaration
+    (class_identifier
+      (identifier)
+      (identifier))
+    (parameter_list
+      (parameter
+        (variable
+          (identifier))))
+    (block
+      (unary_expression
+        (variable
+          (identifier)))))
+  (function_declaration
+    (class_identifier
+      (identifier)
+      (identifier))
+    (parameter_list
+      (parameter
+        (variable
+          (identifier))))
+    (block
+      (binary_expression
+        (variable
+          (identifier))
+        (number)))))

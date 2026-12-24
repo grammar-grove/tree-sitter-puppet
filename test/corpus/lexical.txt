@@ -1,0 +1,88 @@
+================================================================================
+Lone dollar signs in double-quoted strings
+================================================================================
+
+$a = "^rye$"
+$b = "$"
+$c = "cost $ 5 $"
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (assignment
+    (variable
+      (identifier))
+    (string
+      (string_content)
+      (string_content)))
+  (assignment
+    (variable
+      (identifier))
+    (string
+      (string_content)))
+  (assignment
+    (variable
+      (identifier))
+    (string
+      (string_content)
+      (string_content)
+      (string_content)
+      (string_content))))
+
+================================================================================
+Block comments
+================================================================================
+
+/* one * two / three
+ ** four **/
+$a = 1 /**/
+$b = "/* not a comment */"
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (comment)
+  (assignment
+    (variable
+      (identifier))
+    (number))
+  (comment)
+  (assignment
+    (variable
+      (identifier))
+    (string
+      (string_content))))
+
+================================================================================
+Regular expressions end on their line
+================================================================================
+
+if $path =~ /\// {
+  $dir = "${path}/menu"
+}
+$ratio = 6 / 2 / 3
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (if_statement
+    (binary_expression
+      (variable
+        (identifier))
+      (regex))
+    (block
+      (assignment
+        (variable
+          (identifier))
+        (string
+          (interpolation
+            (identifier))
+          (string_content)))))
+  (assignment
+    (variable
+      (identifier))
+    (binary_expression
+      (binary_expression
+        (number)
+        (number))
+      (number))))

@@ -1,0 +1,516 @@
+/**
+ * @file Puppet grammar for tree-sitter
+ * @author Amaan Qureshi <amaanq12@gmail.com>
+ * @license MIT
+ */
+
+/// <reference types="tree-sitter-cli/dsl" />
+// @ts-check
+
+const PREC = {
+  PARENTHESES: -1,
+  ASSIGNMENT: 1,
+  LOGICAL_OR: 2,
+  LOGICAL_AND: 3,
+  COMPARE: 4,
+  EQUALITY: 5,
+  SHIFT: 6,
+  ADD: 7,
+  MULTIPLY: 8,
+  MATCH: 9,
+  IN: 10,
+  UNARY: 11,
+  CALL: 12,
+  MEMBER: 13,
+};
+
+module.exports = grammar({
+  name: "puppet",
+
+  conflicts: ($) => [[$.statement, $.expression], [$.statement, $.literal], [$.class_identifier]],
+
+  externals: ($) => [
+    $.heredoc_start,
+    $._heredoc_body_start,
+    $.heredoc_content,
+    $.heredoc_end,
+    $._lone_dollar,
+    $._error_sentinel,
+  ],
+
+  extras: ($) => [$.comment, $.heredoc_body, /\s/],
+
+  supertypes: ($) => [$.expression, $.literal, $.statement, $.type],
+
+  rules: {
+    source_file: ($) => repeat($.statement),
+
+    statement: ($) =>
+      prec.right(
+        choice(
+          $.class_definition,
+          $.node_definition,
+          $.defined_resource_type,
+          $.type_declaration,
+          $.assignment,
+          $.relation,
+          $.function_declaration,
+          $.resource_declaration,
+          $.resource_collector,
+          $.resource_default,
+          $.selector,
+          $.field_expression,
+          $.binary_expression,
+          $.unary_expression,
+          $.array,
+          $.require_statement,
+          $.include_statement,
+          $.contain_statement,
+          $.tag_statement,
+          $.if_statement,
+          $.unless_statement,
+          $.case_statement,
+          $.iterator_statement,
+          $.function_call,
+          $.hash,
+          $.variable,
+          $.string,
+          $._identifier,
+          $.resource_reference,
+          $.number,
+          $.float,
+          $.boolean,
+          $.undef,
+          $.heredoc_start,
+        ),
+      ),
+
+    block: ($) => seq("{", repeat($.statement), "}"),
+
+    class_definition: ($) =>
+      seq("class", $._identifier, optional($.parameter_list), optional($.class_inherits), $.block),
+
+    parameter_list: ($) => seq("(", optional(seq(sep1($.parameter, ","), optional(","))), ")"),
+
+    parameter: ($) => seq(optional($.type), $.variable, optional(seq("=", $.expression))),
+
+    class_inherits: ($) => seq("inherits", $._identifier),
+
+    node_definition: ($) => seq("node", commaSep1($.node_name), $.block),
+
+    node_name: ($) => choice($.identifier, $.string, $.regex, $.default),
+
+    defined_resource_type: ($) => seq("define", $._identifier, optional($.parameter_list), $.block),
+
+    type_declaration: ($) => prec.right(seq("type", $._identifier, "=", $.type)),
+
+    assignment: ($) => seq($.variable, choice("=", "+="), $.expression),
+
+    relation: ($) => prec.left(seq($.statement, choice("->", "~>", "<-", "<~"), $.statement)),
+
+    lambda: ($) => seq(optional(seq("|", commaSep($._lambda_parameter), "|")), $.block),
+
+    function_declaration: ($) =>
+      seq("function", $._identifier, optional($.parameter_list), optional(seq(">>", $.type)), $.block),
+
+    resource_declaration: ($) =>
+      seq(
+        optional(choice(field("virtual", "@"), field("exported", "@@"))),
+        field("type", choice($._identifier, "class")),
+        "{",
+        sep1($._resource_block, ";"),
+        optional(";"),
+        "}",
+      ),
+
+    _resource_block: ($) =>
+      seq(field("title", $.expression), ":", optional(seq(commaSep1($.attribute), optional(",")))),
+
+    attribute: ($) =>
+      seq(
+        field(
+          "name",
+          choice(
+            "*",
+            $.identifier,
+            $.class_identifier,
+            $.variable,
+            $.string,
+            $.regex,
+            $.number,
+            $.float,
+            $.undef,
+            $.boolean,
+            $.default,
+            $.unary_expression,
+            $.resource_reference,
+          ),
+        ),
+        choice("=>", "+>"),
+        field("value", $.expression),
+      ),
+
+    require_statement: ($) =>
+      prec(
+        -1,
+        seq(
+          "require",
+          commaSep1(
+            prec(-1, choice($._identifier, $.variable, $.string, $.parenthesized_expression, $.resource_reference)),
+          ),
+        ),
+      ),
+
+    contain_statement: ($) =>
+      prec(
+        -1,
+        seq(
+          "contain",
+          commaSep1(
+            prec(-1, choice($._identifier, $.variable, $.string, $.parenthesized_expression, $.resource_reference)),
+          ),
+        ),
+      ),
+
+    include_statement: ($) =>
+      prec(
+        -1,
+        seq(
+          "include",
+          commaSep1(
+            prec(
+              -1,
+              choice(
+                $._identifier,
+                $.variable,
+                $.string,
+                $.function_call,
+                $.parenthesized_expression,
+                $.resource_reference,
+              ),
+            ),
+          ),
+        ),
+      ),
+
+    tag_statement: ($) =>
+      seq("tag", commaSep1(choice($._identifier, $.variable, $.string, $.parenthesized_expression))),
+
+    if_statement: ($) => seq("if", $.expression, $.block, repeat($.elsif_statement), optional($.else_statement)),
+
+    elsif_statement: ($) => seq("elsif", $.expression, $.block),
+
+    else_statement: ($) => seq("else", $.block),
+
+    unless_statement: ($) => seq("unless", $.expression, $.block, optional($.else_statement)),
+
+    case_statement: ($) => seq("case", $.expression, "{", repeat(choice($.case_item, $.default_case)), "}"),
+
+    case_item: ($) => seq(commaSep1($.expression), ":", $.block),
+
+    default_case: ($) => seq("default", ":", $.block),
+
+    iterator_statement: ($) => seq(field("iterator", $.expression), "|", commaSep($._lambda_parameter), "|", $.block),
+
+    _lambda_parameter: ($) => choice($.variable, alias($._typed_variable, $.parameter)),
+
+    _typed_variable: ($) => seq($.type, $.variable),
+
+    resource_collector: ($) =>
+      seq(
+        choice($.identifier, $.class_identifier),
+        choice("<<|", "<|"),
+        optional($.search_expression),
+        choice("|>>", "|>"),
+      ),
+
+    resource_default: ($) =>
+      seq(
+        field("type", choice($._identifier, $.resource_reference)),
+        "{",
+        optional(seq(commaSep1($.attribute), optional(","))),
+        "}",
+      ),
+
+    selector: ($) =>
+      prec.left(PREC.MEMBER, seq($.expression, "?", "{", optional(seq(commaSep1($.attribute), optional(","))), "}")),
+
+    type: ($) =>
+      prec.right(
+        choice($.builtin_type, $.identifier, $.class_identifier, $.composite_type, $.attribute_type, $.array_type),
+      ),
+
+    builtin_type: (_) =>
+      choice(
+        "Boolean",
+        "Integer",
+        "Float",
+        "String",
+        "Array",
+        "Hash",
+        "Regexp",
+        "Variant",
+        "Data",
+        "Undef",
+        "Default",
+        "File",
+      ),
+
+    composite_type: ($) =>
+      seq(
+        $.identifier,
+        "[",
+        sep1(choice($.type, $.string, $.regex, $.number, $.float, $.default, $.unary_expression), ","),
+        optional(","),
+        "]",
+      ),
+
+    attribute_type: ($) => seq("{", optional(seq(sep1($.attribute_type_entry, ","), optional(","))), "}"),
+
+    attribute_type_entry: ($) =>
+      seq(
+        field("name", choice($.identifier, $.string, $.composite_type)),
+        "=>",
+        field("value", choice($.type, $.string, $.number)),
+      ),
+
+    array_type: ($) =>
+      choice(
+        seq($.type, "[", commaSep(choice($.type, $.number, $.default, $.unary_expression)), optional(","), "]"),
+        seq("[", "]"), // empty
+      ),
+
+    search_expression: ($) =>
+      choice(
+        seq($.identifier, choice("==", "!="), $._search_operand),
+        prec.left(2, seq($.search_expression, "and", $.search_expression)),
+        prec.left(1, seq($.search_expression, "or", $.search_expression)),
+        seq("(", $.search_expression, ")"),
+      ),
+
+    // Not an `expression`: a binary expression would swallow the `and`/`or` joining two comparisons.
+    _search_operand: ($) =>
+      choice($.variable, $._identifier, $.literal, $.array, alias($._search_call, $.function_call)),
+
+    _search_call: ($) => seq($._identifier, "(", optional(seq(sep1($.expression, ","), optional(","))), ")"),
+
+    expression: ($) =>
+      prec.right(
+        choice(
+          $.unary_expression,
+          $.binary_expression,
+          $.parenthesized_expression,
+          $.function_call,
+          $.iterator_statement,
+          $.if_statement,
+          $.unless_statement,
+          $.case_statement,
+          $.field_expression,
+          $.selector,
+          $.variable,
+          $._identifier,
+          $.array,
+          $.hash,
+          $.literal,
+        ),
+      ),
+
+    unary_expression: ($) =>
+      prec.right(PREC.UNARY, seq(field("operator", choice("!", "-", "*")), field("argument", $.expression))),
+
+    binary_expression: ($) => {
+      const table = [
+        ["or", PREC.LOGICAL_OR],
+        ["and", PREC.LOGICAL_AND],
+        [">", PREC.COMPARE],
+        [">=", PREC.COMPARE],
+        ["<=", PREC.COMPARE],
+        ["<", PREC.COMPARE],
+        ["==", PREC.EQUALITY],
+        ["!=", PREC.EQUALITY],
+        ["<<", PREC.SHIFT],
+        [">>", PREC.SHIFT],
+        ["+", PREC.ADD],
+        ["-", PREC.ADD],
+        ["*", PREC.MULTIPLY],
+        ["/", PREC.MULTIPLY],
+        ["%", PREC.MULTIPLY],
+        ["=~", PREC.MATCH],
+        ["!~", PREC.MATCH],
+        ["in", PREC.IN],
+      ];
+
+      return choice(
+        ...table.map(([operator, precedence]) => {
+          return prec.left(
+            precedence,
+            seq(
+              field("left", $.expression),
+              // @ts-ignore
+              field("operator", operator),
+              field("right", $.expression),
+            ),
+          );
+        }),
+      );
+    },
+
+    parenthesized_expression: ($) => prec(PREC.PARENTHESES, seq("(", $.expression, ")")),
+
+    function_call: ($) =>
+      prec.left(
+        PREC.CALL,
+        seq($.expression, "(", optional(seq(sep1($.expression, ","), optional(","))), ")", optional($.lambda)),
+      ),
+
+    field_expression: ($) => prec(PREC.MEMBER, seq($.expression, ".", $._identifier)),
+
+    // `$0`, `$1`, ... hold the captures of the last regular expression match.
+    variable: ($) => seq("$", choice($._identifier, alias(token.immediate(/[0-9]+/), $.identifier))),
+
+    array: ($) => seq("[", optional(seq(sep1($.expression, ","), optional(","))), "]"),
+
+    hash: ($) => seq("{", optional(seq(commaSep1($.attribute), optional(","))), "}"),
+
+    literal: ($) =>
+      prec.right(
+        choice($.resource_reference, $.number, $.float, $.string, $.regex, $.boolean, $.undef, $.heredoc_start),
+      ),
+
+    resource_reference: ($) =>
+      seq(
+        choice($.identifier, $.class_identifier, $.variable, $.resource_reference),
+        "[",
+        commaSep1($.expression),
+        optional(","),
+        "]",
+      ),
+
+    number: (_) => {
+      const decimal = /[1-9][0-9_]*/;
+      const hex = /0x[0-9a-fA-F][0-9a-fA-F_]*/;
+
+      const integer = choice("0", decimal);
+
+      return token(choice(integer, hex));
+    },
+
+    float: (_) => /-?\d+\.\d*(e-?\d+)?/,
+
+    string: ($) =>
+      choice(
+        seq(
+          '"',
+          repeat(
+            choice(
+              alias($._double_string_content, $.string_content),
+              // A `$` that starts no interpolation, as in "^x$".
+              alias($._lone_dollar, $.string_content),
+              $._escape_sequence,
+              $.interpolation,
+              $.variable,
+            ),
+          ),
+          '"',
+        ),
+        seq("'", repeat(choice(alias($._single_string_content, $.string_content), $._escape_sequence)), "'"),
+      ),
+
+    _double_string_content: (_) => token.immediate(prec(1, /[^"$\\]+/)),
+
+    _single_string_content: (_) => token.immediate(prec(1, /[^'\\]+/)),
+
+    _escape_sequence: ($) =>
+      choice(prec(2, token.immediate(seq("\\", /[^abfnrtvxu'\"\\\?]/))), prec(1, $.escape_sequence)),
+
+    escape_sequence: (_) =>
+      token.immediate(
+        seq(
+          "\\",
+          choice(
+            /[^xu0-7]/,
+            /[0-7]{1,3}/,
+            /x[0-9a-fA-F]{2}/,
+            /u[0-9a-fA-F]{4}/,
+            /u\{[0-9a-fA-F]+\}/,
+            /U[0-9a-fA-F]{8}/,
+          ),
+        ),
+      ),
+
+    interpolation: ($) => prec(1, seq("${", $.expression, "}")),
+
+    // The body follows the line that holds `@(TAG)`, so it can appear between any two tokens.
+    heredoc_body: ($) =>
+      seq(
+        $._heredoc_body_start,
+        repeat(choice($.heredoc_content, $.interpolation, $.variable, $._escape_sequence)),
+        $.heredoc_end,
+      ),
+
+    // One line, with `\/` for a slash. A leading `*` would start a block comment.
+    // Negative precedence: where an operator may follow, `/` divides.
+    regex: (_) => token(prec(-1, seq("/", /([^*\/\\\n]|\\.)([^\/\\\n]|\\.)*/, "/"))),
+
+    boolean: (_) => choice("true", "false"),
+
+    undef: (_) => "undef",
+
+    default: (_) => "default",
+
+    _identifier: ($) => prec.right(choice($.class_identifier, $.identifier)),
+
+    class_identifier: ($) =>
+      choice(
+        seq(choice("$", $.identifier), "::", sep1($.identifier, "::")),
+        // An absolute name such as `::stdlib`, which may also start a statement.
+        prec.right(seq("::", sep1($.identifier, "::"))),
+      ),
+
+    identifier: (_) => /[a-zA-Z_][a-zA-Z0-9_]*/,
+
+    comment: (_) =>
+      token(
+        choice(
+          seq("#", /[^\r\n]*/),
+          // Not nested: the body is any text without `*/`, closed by the first `*/`.
+          seq("/*", /([^*]|\*+[^*/])*/, /\*+\//),
+        ),
+      ),
+  },
+});
+
+/**
+ * Creates a rule to optionally match one or more of the rules separated by a comma
+ *
+ * @param {Rule} rule
+ *
+ * @returns {ChoiceRule}
+ */
+function commaSep(rule) {
+  return optional(commaSep1(rule));
+}
+
+/**
+ * Creates a rule to match one or more of the rules separated by a comma
+ *
+ * @param {Rule} rule
+ *
+ * @returns {SeqRule}
+ */
+function commaSep1(rule) {
+  return sep1(rule, ",");
+}
+
+/**
+ * Creates a rule to match one or more occurrences of `rule` separated by `sep`
+ *
+ * @param {RegExp | Rule | string} rule
+ *
+ * @param {RegExp | Rule | string} sep
+ *
+ * @returns {SeqRule}
+ */
+function sep1(rule, sep) {
+  return seq(rule, repeat(seq(sep, rule)));
+}

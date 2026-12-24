@@ -1,0 +1,154 @@
+================================================================================
+Literal heredoc
+================================================================================
+
+$menu = @(MENU)
+  rye $price \n
+  | MENU
+$after = 1
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (assignment
+    (variable
+      (identifier))
+    (heredoc_start))
+  (heredoc_body
+    (heredoc_content)
+    (heredoc_end))
+  (assignment
+    (variable
+      (identifier))
+    (number)))
+
+================================================================================
+Interpolating heredoc with escapes and trim
+================================================================================
+
+$menu = @("MENU":txt/t$)
+  ${facts['shop']} sells $bread for 3$\tonly \$0
+  |- MENU
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (assignment
+    (variable
+      (identifier))
+    (heredoc_start))
+  (heredoc_body
+    (heredoc_content)
+    (interpolation
+      (resource_reference
+        (identifier)
+        (string
+          (string_content))))
+    (heredoc_content)
+    (variable
+      (identifier))
+    (heredoc_content)
+    (escape_sequence)
+    (heredoc_content)
+    (heredoc_content)
+    (heredoc_end)))
+
+================================================================================
+Two heredocs on one line
+================================================================================
+
+file { 'menu': content => @(FIRST), source => @("SECOND"/L) }
+  bread
+  FIRST
+  cake \
+  pie
+  - SECOND
+$after = [@(A), 2]
+END
+A
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (resource_declaration
+    (identifier)
+    (string
+      (string_content))
+    (attribute
+      (identifier)
+      (heredoc_start))
+    (attribute
+      (identifier)
+      (heredoc_start)))
+  (heredoc_body
+    (heredoc_content)
+    (heredoc_end))
+  (heredoc_body
+    (heredoc_content)
+    (heredoc_content)
+    (heredoc_end))
+  (assignment
+    (variable
+      (identifier))
+    (array
+      (heredoc_start)
+      (number)))
+  (heredoc_body
+    (heredoc_content)
+    (heredoc_end)))
+
+================================================================================
+Heredoc with an empty body and an indented tag line
+================================================================================
+
+$a = @(END) # comment
+END
+$b = @(END OF FILE)
+  END
+  END OF FILE
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (assignment
+    (variable
+      (identifier))
+    (heredoc_start))
+  (comment)
+  (heredoc_body
+    (heredoc_end))
+  (assignment
+    (variable
+      (identifier))
+    (heredoc_start))
+  (heredoc_body
+    (heredoc_content)
+    (heredoc_end)))
+
+================================================================================
+Interpolation and escapes at the start of body lines
+================================================================================
+
+$a = @("END"/t)
+$first
+${second}
+\tthird
+END
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (assignment
+    (variable
+      (identifier))
+    (heredoc_start))
+  (heredoc_body
+    (variable
+      (identifier))
+    (heredoc_content)
+    (interpolation
+      (identifier))
+    (heredoc_content)
+    (escape_sequence)
+    (heredoc_content)
+    (heredoc_end)))

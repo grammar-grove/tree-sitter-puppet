@@ -1,0 +1,29 @@
+{
+  "grammars": [
+    {
+      "name": "puppet",
+      "camelcase": "Puppet",
+      "scope": "source.puppet",
+      "file-types": ["pp"],
+      "injection-regex": "^puppet$",
+      "highlights": "queries/highlights.scm",
+      "injections": "queries/injections.scm",
+      "tags": "queries/tags.scm",
+      "locals": "queries/locals.scm"
+    }
+  ],
+  "metadata": {
+    "version": "2.0.0",
+    "license": "MIT",
+    "description": "Puppet grammar for tree-sitter",
+    "authors": [
+      {
+        "name": "Amaan Qureshi",
+        "email": "amaanq12@gmail.com"
+      }
+    ],
+    "links": {
+      "repository": "https://github.com/grammar-grove/tree-sitter-puppet"
+    }
+  }
+}

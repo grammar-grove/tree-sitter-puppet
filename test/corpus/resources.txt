@@ -1,0 +1,163 @@
+================================================================================
+Resource declarations, virtual and exported
+================================================================================
+
+file { '/srv/bakery': ensure => directory; '/srv/bakery/menu': mode => '0644', }
+@user { 'baker': }
+@@host { 'oven': ip => $facts['networking']['ip'] }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (resource_declaration
+    (identifier)
+    (string
+      (string_content))
+    (attribute
+      (identifier)
+      (identifier))
+    (string
+      (string_content))
+    (attribute
+      (identifier)
+      (string
+        (string_content))))
+  (resource_declaration
+    (identifier)
+    (string
+      (string_content)))
+  (resource_declaration
+    (identifier)
+    (string
+      (string_content))
+    (attribute
+      (identifier)
+      (resource_reference
+        (resource_reference
+          (variable
+            (identifier))
+          (string
+            (string_content)))
+        (string
+          (string_content))))))
+
+================================================================================
+Resource-like class and absolute names
+================================================================================
+
+class { 'bakery': ovens => 2, }
+class { '::bakery::till': }
+::bakery::loaf { 'rye': * => $defaults, ensure +> ['present'] }
+include ::bakery::oven, bakery::till
+contain ::bakery::shelf
+require Class['bakery']
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (resource_declaration
+    (string
+      (string_content))
+    (attribute
+      (identifier)
+      (number)))
+  (resource_declaration
+    (string
+      (string_content)))
+  (resource_declaration
+    (class_identifier
+      (identifier)
+      (identifier))
+    (string
+      (string_content))
+    (attribute
+      (variable
+        (identifier)))
+    (attribute
+      (identifier)
+      (array
+        (string
+          (string_content)))))
+  (include_statement
+    (class_identifier
+      (identifier)
+      (identifier))
+    (class_identifier
+      (identifier)
+      (identifier)))
+  (contain_statement
+    (class_identifier
+      (identifier)
+      (identifier)))
+  (require_statement
+    (resource_reference
+      (identifier)
+      (string
+        (string_content)))))
+
+================================================================================
+Chaining and collectors
+================================================================================
+
+[Package['yeast'], Package['flour']] -> Service['oven'] ~> Exec['bake']
+Exec['cool'] <- Exec['bake'] <~ File['menu']
+Bakery::Loaf <<| |>>
+File <| tag == 'menu' and (owner != 'root' or mode == '0600') |>
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (relation
+    (relation
+      (array
+        (resource_reference
+          (identifier)
+          (string
+            (string_content)))
+        (resource_reference
+          (identifier)
+          (string
+            (string_content))))
+      (resource_reference
+        (identifier)
+        (string
+          (string_content))))
+    (resource_reference
+      (identifier)
+      (string
+        (string_content))))
+  (relation
+    (relation
+      (resource_reference
+        (identifier)
+        (string
+          (string_content)))
+      (resource_reference
+        (identifier)
+        (string
+          (string_content))))
+    (resource_reference
+      (identifier)
+      (string
+        (string_content))))
+  (resource_collector
+    (class_identifier
+      (identifier)
+      (identifier)))
+  (resource_collector
+    (identifier)
+    (search_expression
+      (search_expression
+        (identifier)
+        (string
+          (string_content)))
+      (search_expression
+        (search_expression
+          (search_expression
+            (identifier)
+            (string
+              (string_content)))
+          (search_expression
+            (identifier)
+            (string
+              (string_content))))))))

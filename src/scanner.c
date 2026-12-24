@@ -1,0 +1,314 @@
+#include "tree_sitter/array.h"
+#include "tree_sitter/parser.h"
+
+#include <string.h>
+#include <wctype.h>
+
+// Heredocs, from the Puppet language: `@(TAG)` or `@("TAG":syntax/escapes)` starts one, and its
+// body begins on the next line. Several heredocs opened on one line have their bodies in order.
+// The body ends at a line holding only the tag, optionally preceded by `|` (margin) and `-` (trim).
+// A quoted tag enables interpolation; the switches after `/` enable escapes.
+
+enum TokenType {
+    HEREDOC_START,
+    HEREDOC_BODY_START,
+    HEREDOC_CONTENT,
+    HEREDOC_END,
+    LONE_DOLLAR,
+    ERROR_SENTINEL,
+};
+
+enum {
+    INTERPOLATE = 1 << 0,
+    ESCAPE_T = 1 << 1,
+    ESCAPE_R = 1 << 2,
+    ESCAPE_N = 1 << 3,
+    ESCAPE_S = 1 << 4,
+    ESCAPE_U = 1 << 5,
+    ESCAPE_L = 1 << 6,
+    ESCAPE_DOLLAR = 1 << 7,
+    ESCAPE_ALL = ESCAPE_T | ESCAPE_R | ESCAPE_N | ESCAPE_S | ESCAPE_U | ESCAPE_L | ESCAPE_DOLLAR,
+};
+
+#define MAX_TAG_LENGTH 64
+
+// Serialized layout: in_body, then for each pending heredoc: flags, tag length, tag code points.
+typedef struct {
+    Array(uint8_t) pending;
+    bool in_body;
+} Scanner;
+
+#define HEADER_SIZE 1
+#define MAX_PENDING_BYTES (TREE_SITTER_SERIALIZATION_BUFFER_SIZE - HEADER_SIZE)
+
+typedef struct {
+    uint8_t flags;
+    uint8_t length;
+    int32_t tag[MAX_TAG_LENGTH];
+} Heredoc;
+
+static inline void advance(TSLexer *lexer) { lexer->advance(lexer, false); }
+
+static inline void skip(TSLexer *lexer) { lexer->advance(lexer, true); }
+
+static inline bool is_blank(int32_t c) { return c == ' ' || c == '\t'; }
+
+static inline void skip_blanks(TSLexer *lexer) {
+    while (is_blank(lexer->lookahead)) {
+        advance(lexer);
+    }
+}
+
+static inline bool at_line_end(TSLexer *lexer) {
+    return lexer->lookahead == '\n' || lexer->lookahead == '\r' || lexer->eof(lexer);
+}
+
+// Whether `c` after a `$` makes it the start of a variable or `${`.
+static inline bool follows_interpolation_dollar(int32_t c) {
+    return c == '{' || c == '_' || c == ':' || (c < 128 && iswalnum(c));
+}
+
+static uint8_t escape_flag(int32_t c) {
+    switch (c) {
+        case 't': return ESCAPE_T;
+        case 'r': return ESCAPE_R;
+        case 'n': return ESCAPE_N;
+        case 's': return ESCAPE_S;
+        case 'u': return ESCAPE_U;
+        case 'L': return ESCAPE_L;
+        case '$': return ESCAPE_DOLLAR;
+        default: return 0;
+    }
+}
+
+// Lexes `@(...)` and queues the heredoc it declares.
+static bool scan_start(Scanner *scanner, TSLexer *lexer) {
+    Heredoc heredoc = {0};
+    advance(lexer);
+    if (lexer->lookahead != '(') {
+        return false;
+    }
+    advance(lexer);
+    skip_blanks(lexer);
+
+    bool quoted = lexer->lookahead == '"';
+    if (quoted) {
+        heredoc.flags |= INTERPOLATE;
+        advance(lexer);
+    }
+    while (!at_line_end(lexer)) {
+        int32_t c = lexer->lookahead;
+        if (quoted ? c == '"' : c == ':' || c == '/' || c == ')') {
+            break;
+        }
+        if (heredoc.length == MAX_TAG_LENGTH) {
+            return false;
+        }
+        heredoc.tag[heredoc.length++] = c;
+        advance(lexer);
+    }
+    if (quoted) {
+        if (lexer->lookahead != '"') {
+            return false;
+        }
+        advance(lexer);
+    }
+    while (heredoc.length > 0 && is_blank(heredoc.tag[heredoc.length - 1])) {
+        heredoc.length--;
+    }
+    if (heredoc.length == 0) {
+        return false;
+    }
+    skip_blanks(lexer);
+
+    if (lexer->lookahead == ':') {
+        advance(lexer);
+        while (!at_line_end(lexer) && lexer->lookahead != '/' && lexer->lookahead != ')') {
+            advance(lexer);
+        }
+    }
+    if (lexer->lookahead == '/') {
+        advance(lexer);
+        uint8_t escapes = 0;
+        while (!at_line_end(lexer) && lexer->lookahead != ')') {
+            uint8_t flag = escape_flag(lexer->lookahead);
+            if (flag == 0 && !is_blank(lexer->lookahead)) {
+                return false;
+            }
+            escapes |= flag;
+            advance(lexer);
+        }
+        heredoc.flags |= escapes ? escapes : ESCAPE_ALL;
+    }
+    if (lexer->lookahead != ')') {
+        return false;
+    }
+    advance(lexer);
+
+    size_t size = 2 + heredoc.length * sizeof(int32_t);
+    if (scanner->pending.size + size > MAX_PENDING_BYTES) {
+        return false;
+    }
+    array_push(&scanner->pending, heredoc.flags);
+    array_push(&scanner->pending, heredoc.length);
+    array_extend(&scanner->pending, heredoc.length * sizeof(int32_t), (const uint8_t *)heredoc.tag);
+    lexer->result_symbol = HEREDOC_START;
+    return true;
+}
+
+static void first_pending(const Scanner *scanner, Heredoc *heredoc) {
+    heredoc->flags = scanner->pending.contents[0];
+    heredoc->length = scanner->pending.contents[1];
+    memcpy(heredoc->tag, scanner->pending.contents + 2, heredoc->length * sizeof(int32_t));
+}
+
+static void pop_pending(Scanner *scanner) {
+    uint32_t size = 2 + scanner->pending.contents[1] * (uint32_t)sizeof(int32_t);
+    memmove(scanner->pending.contents, scanner->pending.contents + size, scanner->pending.size - size);
+    scanner->pending.size -= size;
+}
+
+// Consumes a line up to its newline if it is the end marker of `heredoc`. On failure it has
+// consumed only characters of that line, and `consumed` says whether there were any.
+static bool scan_end_marker(const Heredoc *heredoc, TSLexer *lexer, bool *consumed) {
+    *consumed = is_blank(lexer->lookahead) || lexer->lookahead == '|' ||
+                (lexer->lookahead == '-' && heredoc->tag[0] != '-') || lexer->lookahead == heredoc->tag[0];
+    skip_blanks(lexer);
+    if (lexer->lookahead == '|') {
+        advance(lexer);
+        skip_blanks(lexer);
+    }
+    // A tag may itself start with `-`, so try the tag before reading `-` as the trim marker.
+    if (lexer->lookahead == '-' && heredoc->tag[0] != '-') {
+        advance(lexer);
+        skip_blanks(lexer);
+    }
+    for (uint8_t i = 0; i < heredoc->length; i++) {
+        if (lexer->lookahead != heredoc->tag[i]) {
+            return false;
+        }
+        advance(lexer);
+    }
+    skip_blanks(lexer);
+    return at_line_end(lexer);
+}
+
+// Returns a run of literal text, or the end marker when the body has no text left.
+static bool scan_body(Scanner *scanner, TSLexer *lexer) {
+    Heredoc heredoc;
+    first_pending(scanner, &heredoc);
+    bool has_content = false;
+    bool line_start = lexer->get_column(lexer) == 0;
+
+    while (!lexer->eof(lexer)) {
+        if (line_start) {
+            lexer->mark_end(lexer);
+            bool consumed = false;
+            if (scan_end_marker(&heredoc, lexer, &consumed)) {
+                if (has_content) {
+                    lexer->result_symbol = HEREDOC_CONTENT;
+                    return true;
+                }
+                lexer->mark_end(lexer);
+                pop_pending(scanner);
+                scanner->in_body = false;
+                lexer->result_symbol = HEREDOC_END;
+                return true;
+            }
+            line_start = false;
+            // Content must not be empty, or the parser would ask for it forever.
+            has_content = has_content || consumed;
+            continue;
+        }
+
+        lexer->mark_end(lexer);
+        int32_t c = lexer->lookahead;
+        if (c == '$' && (heredoc.flags & INTERPOLATE)) {
+            advance(lexer);
+            if (follows_interpolation_dollar(lexer->lookahead)) {
+                break;
+            }
+        } else if (c == '\\' && (heredoc.flags & ESCAPE_ALL)) {
+            advance(lexer);
+            int32_t next = lexer->lookahead;
+            uint8_t flag = next == '\n' || next == '\r' ? ESCAPE_L : escape_flag(next);
+            if (next == '\\' || (heredoc.flags & flag)) {
+                break;
+            }
+        } else {
+            advance(lexer);
+            line_start = c == '\n';
+        }
+        has_content = true;
+    }
+
+    if (lexer->eof(lexer)) {
+        lexer->mark_end(lexer);
+    }
+    lexer->result_symbol = HEREDOC_CONTENT;
+    return has_content;
+}
+
+void *tree_sitter_puppet_external_scanner_create(void) { return ts_calloc(1, sizeof(Scanner)); }
+
+void tree_sitter_puppet_external_scanner_destroy(void *payload) {
+    Scanner *scanner = (Scanner *)payload;
+    array_delete(&scanner->pending);
+    ts_free(scanner);
+}
+
+unsigned tree_sitter_puppet_external_scanner_serialize(void *payload, char *buffer) {
+    Scanner *scanner = (Scanner *)payload;
+    if (scanner->pending.size == 0) {
+        return 0;
+    }
+    buffer[0] = (char)scanner->in_body;
+    memcpy(buffer + HEADER_SIZE, scanner->pending.contents, scanner->pending.size);
+    return HEADER_SIZE + scanner->pending.size;
+}
+
+void tree_sitter_puppet_external_scanner_deserialize(void *payload, const char *buffer, unsigned length) {
+    Scanner *scanner = (Scanner *)payload;
+    array_clear(&scanner->pending);
+    scanner->in_body = false;
+    if (length > HEADER_SIZE) {
+        scanner->in_body = buffer[0] != 0;
+        array_extend(&scanner->pending, length - HEADER_SIZE, (const uint8_t *)buffer + HEADER_SIZE);
+    }
+}
+
+bool tree_sitter_puppet_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
+    Scanner *scanner = (Scanner *)payload;
+    if (valid_symbols[ERROR_SENTINEL]) {
+        return false;
+    }
+
+    if (scanner->in_body && (valid_symbols[HEREDOC_CONTENT] || valid_symbols[HEREDOC_END])) {
+        return scan_body(scanner, lexer);
+    }
+
+    // Checked before any whitespace is skipped: inside a string, whitespace is content.
+    if (valid_symbols[LONE_DOLLAR] && lexer->lookahead == '$') {
+        advance(lexer);
+        lexer->result_symbol = LONE_DOLLAR;
+        return !follows_interpolation_dollar(lexer->lookahead);
+    }
+
+    bool awaits_body = !scanner->in_body && scanner->pending.size > 0 && valid_symbols[HEREDOC_BODY_START];
+    while (iswspace(lexer->lookahead)) {
+        if (awaits_body && lexer->lookahead == '\n') {
+            skip(lexer);
+            lexer->mark_end(lexer);
+            scanner->in_body = true;
+            lexer->result_symbol = HEREDOC_BODY_START;
+            return true;
+        }
+        skip(lexer);
+    }
+
+    // A heredoc inside an interpolation of another heredoc's body is not supported.
+    if (valid_symbols[HEREDOC_START] && !scanner->in_body && lexer->lookahead == '@') {
+        return scan_start(scanner, lexer);
+    }
+    return false;
+}

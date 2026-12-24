@@ -1,0 +1,219 @@
+================================================================================
+Selectors
+================================================================================
+
+$heat = $facts['oven']['kind'] ? {
+  /^gas/  => 'high',
+  default => 'low',
+}
+$count = pick($n, size($list) ? { 0 => 1, default => 2 })
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (assignment
+    (variable
+      (identifier))
+    (selector
+      (resource_reference
+        (resource_reference
+          (variable
+            (identifier))
+          (string
+            (string_content)))
+        (string
+          (string_content)))
+      (attribute
+        (regex)
+        (string
+          (string_content)))
+      (attribute
+        (default)
+        (string
+          (string_content)))))
+  (assignment
+    (variable
+      (identifier))
+    (function_call
+      (identifier)
+      (variable
+        (identifier))
+      (selector
+        (function_call
+          (identifier)
+          (variable
+            (identifier)))
+        (attribute
+          (number)
+          (number))
+        (attribute
+          (default)
+          (number))))))
+
+================================================================================
+Conditionals and case
+================================================================================
+
+unless $open {
+  fail('closed')
+} else {
+  notice('open')
+}
+
+case $day {
+  default: { $bread = 'white' }
+  'sat', 'sun': { $bread = 'rye' }
+}
+
+$sign = if $open { 'welcome' } else { 'sorry' }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (unless_statement
+    (variable
+      (identifier))
+    (block
+      (function_call
+        (identifier)
+        (string
+          (string_content))))
+    (else_statement
+      (block
+        (function_call
+          (identifier)
+          (string
+            (string_content))))))
+  (case_statement
+    (variable
+      (identifier))
+    (default_case
+      (block
+        (assignment
+          (variable
+            (identifier))
+          (string
+            (string_content)))))
+    (case_item
+      (string
+        (string_content))
+      (string
+        (string_content))
+      (block
+        (assignment
+          (variable
+            (identifier))
+          (string
+            (string_content))))))
+  (assignment
+    (variable
+      (identifier))
+    (if_statement
+      (variable
+        (identifier))
+      (block
+        (string
+          (string_content)))
+      (else_statement
+        (block
+          (string
+            (string_content)))))))
+
+================================================================================
+Lambdas
+================================================================================
+
+$loaves.each |String $name, Integer $count| {
+  notice($name)
+}
+$heavy = $weights.filter |$w| { $w > 1 }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (iterator_statement
+    (field_expression
+      (variable
+        (identifier))
+      (identifier))
+    (parameter
+      (builtin_type)
+      (variable
+        (identifier)))
+    (parameter
+      (builtin_type)
+      (variable
+        (identifier)))
+    (block
+      (function_call
+        (identifier)
+        (variable
+          (identifier)))))
+  (assignment
+    (variable
+      (identifier))
+    (iterator_statement
+      (field_expression
+        (variable
+          (identifier))
+        (identifier))
+      (variable
+        (identifier))
+      (block
+        (binary_expression
+          (variable
+            (identifier))
+          (number))))))
+
+================================================================================
+Captures and references
+================================================================================
+
+if $host =~ /^(\w+)\/(\w+)$/ {
+  $pair = "${1}-$2"
+}
+$last = $loaves[-1]
+$ref = Bakery::Loaf['rye']
+$x = $::facts
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (if_statement
+    (binary_expression
+      (variable
+        (identifier))
+      (regex))
+    (block
+      (assignment
+        (variable
+          (identifier))
+        (string
+          (interpolation
+            (number))
+          (string_content)
+          (variable
+            (identifier))))))
+  (assignment
+    (variable
+      (identifier))
+    (resource_reference
+      (variable
+        (identifier))
+      (unary_expression
+        (number))))
+  (assignment
+    (variable
+      (identifier))
+    (resource_reference
+      (class_identifier
+        (identifier)
+        (identifier))
+      (string
+        (string_content))))
+  (assignment
+    (variable
+      (identifier))
+    (variable
+      (class_identifier
+        (identifier)))))
