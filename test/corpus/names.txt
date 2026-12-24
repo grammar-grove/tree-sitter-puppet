@@ -93,3 +93,86 @@ $a = [0, 017, 0x1F, 1.5, 1.5e+3, 2e8, -2.5]
     (variable
       (identifier))
     (block)))
+
+================================================================================
+Reserved words after a namespace separator
+================================================================================
+
+include apache::default, bakery::node, a::if::b
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (include_statement
+    (class_identifier
+      (identifier)
+      (identifier))
+    (class_identifier
+      (identifier)
+      (identifier))
+    (class_identifier
+      (identifier)
+      (identifier)
+      (identifier))))
+
+================================================================================
+Reserved words as attribute, method and variable names
+================================================================================
+
+$a = { node => 1, in => $x.in }
+$b = "${node} ${in} ${define}"
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (assignment
+    (variable
+      (identifier))
+    (hash
+      (attribute
+        (identifier)
+        (number))
+      (attribute
+        (identifier)
+        (field_expression
+          (variable
+            (identifier))
+          (identifier)))))
+  (assignment
+    (variable
+      (identifier))
+    (string
+      (interpolation
+        (identifier))
+      (string_content)
+      (interpolation
+        (identifier))
+      (string_content)
+      (interpolation
+        (identifier)))))
+
+================================================================================
+The type function and a type alias
+================================================================================
+
+$t = type($x)
+type($x)
+type Loaf = Integer
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (assignment
+    (variable
+      (identifier))
+    (function_call
+      (identifier)
+      (variable
+        (identifier))))
+  (function_call
+    (identifier)
+    (variable
+      (identifier)))
+  (type_declaration
+    (identifier)
+    (builtin_type)))

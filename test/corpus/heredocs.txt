@@ -303,3 +303,137 @@ $x = @("END")
       (identifier))
     (heredoc_content)
     (heredoc_end)))
+
+================================================================================
+A body inside a string that runs past the line
+================================================================================
+
+[@(A), @(B), 'rye
+flour
+A
+water
+B
+wheat']
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (array
+    (heredoc_start)
+    (heredoc_start)
+    (string
+      (string_content)
+      (heredoc_body
+        (heredoc_content)
+        (heredoc_end))
+      (heredoc_body
+        (heredoc_content)
+        (heredoc_end))
+      (string_content))))
+
+================================================================================
+A body inside an interpolating string
+================================================================================
+
+[@(A), "rye $a
+flour
+A
+more
+wheat"]
+$z = 1
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (array
+    (heredoc_start)
+    (string
+      (string_content)
+      (variable
+        (identifier))
+      (string_content)
+      (heredoc_body
+        (heredoc_content)
+        (heredoc_end))
+      (string_content)))
+  (assignment
+    (variable
+      (identifier))
+    (number)))
+
+================================================================================
+A body after a backslash at the end of a line
+================================================================================
+
+[@(A), 'rye\
+flour
+A
+wheat']
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (array
+    (heredoc_start)
+    (string
+      (string_content)
+      (heredoc_body
+        (heredoc_content)
+        (heredoc_end))
+      (string_content))))
+
+================================================================================
+A body inside a block comment
+================================================================================
+
+$a = [@(A), /* rye
+flour
+A
+ wheat */ 2]
+$z = 1
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (assignment
+    (variable
+      (identifier))
+    (array
+      (heredoc_start)
+      (comment)
+      (heredoc_body
+        (heredoc_content)
+        (heredoc_end))
+      (comment)
+      (number)))
+  (assignment
+    (variable
+      (identifier))
+    (number)))
+
+================================================================================
+Two bodies inside a block comment
+================================================================================
+
+[@(A), @(B)] /* one */ /* rye
+flour
+A
+water
+B
+*/
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (array
+    (heredoc_start)
+    (heredoc_start))
+  (comment)
+  (comment)
+  (heredoc_body
+    (heredoc_content)
+    (heredoc_end))
+  (heredoc_body
+    (heredoc_content)
+    (heredoc_end))
+  (comment))

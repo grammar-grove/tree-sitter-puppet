@@ -10,6 +10,9 @@
 ; `function greeter::url(String $host) >> String { ... }`
 (function_declaration . [(identifier) (class_identifier)] @name) @definition.function
 
+; `application lamp (String $db) { ... }`
+(application_definition . [(identifier) (class_identifier)] @name) @definition.class
+
 ; `plan greeter::deploy(TargetSpec $targets) { ... }`
 (plan_definition . [(identifier) (class_identifier)] @name) @definition.function
 

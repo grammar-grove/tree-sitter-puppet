@@ -12,10 +12,6 @@
         "named": true
       },
       {
-        "type": "assignment",
-        "named": true
-      },
-      {
         "type": "binary_expression",
         "named": true
       },
@@ -128,6 +124,18 @@
     "named": true,
     "subtypes": [
       {
+        "type": "application_definition",
+        "named": true
+      },
+      {
+        "type": "assignment",
+        "named": true
+      },
+      {
+        "type": "capability_mapping",
+        "named": true
+      },
+      {
         "type": "class_definition",
         "named": true
       },
@@ -180,6 +188,10 @@
         "named": true
       },
       {
+        "type": "site_definition",
+        "named": true
+      },
+      {
         "type": "tag_statement",
         "named": true
       },
@@ -212,6 +224,33 @@
     ]
   },
   {
+    "type": "application_definition",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "block",
+          "named": true
+        },
+        {
+          "type": "class_identifier",
+          "named": true
+        },
+        {
+          "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "parameter_list",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "apply_expression",
     "named": true,
     "fields": {},
@@ -219,6 +258,10 @@
       "multiple": true,
       "required": true,
       "types": [
+        {
+          "type": "assignment",
+          "named": true
+        },
         {
           "type": "attribute",
           "named": true
@@ -229,6 +272,14 @@
         },
         {
           "type": "expression",
+          "named": true
+        },
+        {
+          "type": "resource_declaration",
+          "named": true
+        },
+        {
+          "type": "resource_default",
           "named": true
         }
       ]
@@ -243,7 +294,19 @@
       "required": false,
       "types": [
         {
+          "type": "assignment",
+          "named": true
+        },
+        {
           "type": "expression",
+          "named": true
+        },
+        {
+          "type": "resource_declaration",
+          "named": true
+        },
+        {
+          "type": "resource_default",
           "named": true
         }
       ]
@@ -258,7 +321,19 @@
       "required": true,
       "types": [
         {
+          "type": "assignment",
+          "named": true
+        },
+        {
           "type": "expression",
+          "named": true
+        },
+        {
+          "type": "resource_declaration",
+          "named": true
+        },
+        {
+          "type": "resource_default",
           "named": true
         }
       ]
@@ -287,7 +362,19 @@
         "required": true,
         "types": [
           {
+            "type": "assignment",
+            "named": true
+          },
+          {
             "type": "expression",
+            "named": true
+          },
+          {
+            "type": "resource_declaration",
+            "named": true
+          },
+          {
+            "type": "resource_default",
             "named": true
           }
         ]
@@ -422,6 +509,54 @@
     "type": "builtin_type",
     "named": true,
     "fields": {}
+  },
+  {
+    "type": "capability_mapping",
+    "named": true,
+    "fields": {
+      "capability": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "class_identifier",
+            "named": true
+          },
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "type": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "class_identifier",
+            "named": true
+          },
+          {
+            "type": "identifier",
+            "named": true
+          },
+          {
+            "type": "resource_reference",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "attribute",
+          "named": true
+        }
+      ]
+    }
   },
   {
     "type": "case_item",
@@ -717,6 +852,10 @@
       "required": true,
       "types": [
         {
+          "type": "assignment",
+          "named": true
+        },
+        {
           "type": "attribute",
           "named": true
         },
@@ -726,6 +865,14 @@
         },
         {
           "type": "lambda",
+          "named": true
+        },
+        {
+          "type": "resource_declaration",
+          "named": true
+        },
+        {
+          "type": "resource_default",
           "named": true
         }
       ]
@@ -851,6 +998,10 @@
       "multiple": false,
       "required": true,
       "types": [
+        {
+          "type": "assignment",
+          "named": true
+        },
         {
           "type": "expression",
           "named": true
@@ -1024,6 +1175,10 @@
       "required": true,
       "types": [
         {
+          "type": "assignment",
+          "named": true
+        },
+        {
           "type": "expression",
           "named": true
         },
@@ -1073,6 +1228,10 @@
       "multiple": true,
       "required": true,
       "types": [
+        {
+          "type": "assignment",
+          "named": true
+        },
         {
           "type": "contain_statement",
           "named": true
@@ -1261,11 +1420,23 @@
       "required": true,
       "types": [
         {
+          "type": "assignment",
+          "named": true
+        },
+        {
           "type": "attribute",
           "named": true
         },
         {
           "type": "expression",
+          "named": true
+        },
+        {
+          "type": "resource_declaration",
+          "named": true
+        },
+        {
+          "type": "resource_default",
           "named": true
         },
         {
@@ -1328,6 +1499,21 @@
         },
         {
           "type": "expression",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "site_definition",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "block",
           "named": true
         }
       ]
@@ -1447,6 +1633,11 @@
         ]
       }
     }
+  },
+  {
+    "type": "undef",
+    "named": true,
+    "fields": {}
   },
   {
     "type": "unless_statement",
@@ -1711,6 +1902,10 @@
     "named": false
   },
   {
+    "type": "application",
+    "named": false
+  },
+  {
     "type": "apply",
     "named": false
   },
@@ -1726,6 +1921,10 @@
     "type": "comment",
     "named": true,
     "extra": true
+  },
+  {
+    "type": "consumes",
+    "named": false
   },
   {
     "type": "contain",
@@ -1812,11 +2011,19 @@
     "named": false
   },
   {
+    "type": "produces",
+    "named": false
+  },
+  {
     "type": "regex",
     "named": true
   },
   {
     "type": "require",
+    "named": false
+  },
+  {
+    "type": "site",
     "named": false
   },
   {
@@ -1837,7 +2044,7 @@
   },
   {
     "type": "undef",
-    "named": true
+    "named": false
   },
   {
     "type": "unless",

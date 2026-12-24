@@ -17,6 +17,9 @@ enum TokenType {
     LONE_DOLLAR,
     CALL_PAREN,
     VARIABLE_SEPARATOR,
+    COMMENT,
+    DOUBLE_STRING_CONTENT,
+    SINGLE_STRING_CONTENT,
     ERROR_SENTINEL,
 };
 
@@ -32,16 +35,27 @@ enum {
     ESCAPE_ALL = ESCAPE_T | ESCAPE_R | ESCAPE_N | ESCAPE_S | ESCAPE_U | ESCAPE_L | ESCAPE_DOLLAR,
 };
 
-#define MAX_TAG_LENGTH 64
+#define MAX_TAG_LENGTH 255
 
-// The pending and open heredocs in declaration order, each stored as: level, open, flags, tag
-// length, tag code points. The level is the number of heredoc bodies open where it was declared,
-// so a heredoc declared inside an interpolation of a body is nested one deeper.
+// The pending and open heredocs in declaration order, each stored as: level, open, split, flags,
+// tag length, tag code points. The level is the number of heredoc bodies open where it was
+// declared, so a heredoc declared inside an interpolation of a body is nested one deeper.
+//
+// A body starts on the line after its declaration even if a string or a block comment runs past
+// that line. The scanner then lexes that token in two parts, around the body.
 typedef struct {
     Array(uint8_t) heredocs;
+    // A part of a string or comment has just ended its line: the next pending body starts here.
+    bool body_due;
+    // One more than the level of the block comment that a body interrupts, or 0.
+    uint8_t comment;
 } Scanner;
 
-enum { LEVEL, OPEN, FLAGS, LENGTH, RECORD_HEADER };
+// The serialized `body_due` and `comment`.
+#define HEADER_SIZE 2
+
+// `split` says that the body interrupts a token, so that its end takes the line break with it.
+enum { LEVEL, OPEN, SPLIT, FLAGS, LENGTH, RECORD_HEADER };
 
 typedef struct {
     uint8_t flags;
@@ -172,10 +186,11 @@ static bool scan_start(Scanner *scanner, TSLexer *lexer) {
     advance(lexer);
 
     size_t size = RECORD_HEADER + heredoc.length * sizeof(int32_t);
-    if (scanner->heredocs.size + size > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) {
+    if (HEADER_SIZE + scanner->heredocs.size + size > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) {
         return false;
     }
     array_push(&scanner->heredocs, depth_of(scanner));
+    array_push(&scanner->heredocs, 0);
     array_push(&scanner->heredocs, 0);
     array_push(&scanner->heredocs, heredoc.flags);
     array_push(&scanner->heredocs, heredoc.length);
@@ -247,8 +262,19 @@ static bool scan_body(Scanner *scanner, TSLexer *lexer, uint8_t depth, bool has_
                 if (find_record(scanner, depth, false) >= 0) {
                     return false;
                 }
+                if (scanner->heredocs.contents[offset + SPLIT]) {
+                    // The line break belongs to the body, not to the token it interrupts.
+                    if (lexer->lookahead == '\r') {
+                        advance(lexer);
+                    }
+                    if (lexer->lookahead == '\n') {
+                        advance(lexer);
+                    }
+                }
                 lexer->mark_end(lexer);
+                bool split = scanner->heredocs.contents[offset + SPLIT];
                 remove_record(scanner, offset);
+                scanner->body_due = split && find_record(scanner, depth - 1, false) >= 0;
                 lexer->result_symbol = HEREDOC_END;
                 return true;
             }
@@ -286,6 +312,55 @@ static bool scan_body(Scanner *scanner, TSLexer *lexer, uint8_t depth, bool has_
     return has_content;
 }
 
+// Lexes the part of a string up to and including a line break, while a heredoc awaits its body.
+static bool scan_string_line(Scanner *scanner, TSLexer *lexer, int32_t quote) {
+    bool has_content = false;
+    while (!lexer->eof(lexer)) {
+        int32_t c = lexer->lookahead;
+        if (c == quote || (c == '$' && quote == '"')) {
+            break;
+        }
+        lexer->mark_end(lexer);
+        advance(lexer);
+        if (c == '\\') {
+            // An escape is left to the grammar, unless it is the line break itself.
+            if (lexer->lookahead != '\n') {
+                return has_content;
+            }
+            c = lexer->lookahead;
+            advance(lexer);
+        }
+        has_content = true;
+        if (c == '\n') {
+            scanner->body_due = true;
+            break;
+        }
+        lexer->mark_end(lexer);
+    }
+    if (scanner->body_due || lexer->eof(lexer) || lexer->lookahead == quote || lexer->lookahead == '$') {
+        lexer->mark_end(lexer);
+    }
+    return has_content;
+}
+
+// Lexes a block comment from inside it to its end, or to a line break while a heredoc awaits its
+// body. `split` says whether it stopped at the line break.
+static bool scan_comment_rest(TSLexer *lexer, bool pending, bool *split) {
+    while (!lexer->eof(lexer)) {
+        int32_t c = lexer->lookahead;
+        advance(lexer);
+        if (c == '*' && lexer->lookahead == '/') {
+            advance(lexer);
+            return true;
+        }
+        if (c == '\n' && pending) {
+            *split = true;
+            return true;
+        }
+    }
+    return false;
+}
+
 void *tree_sitter_puppet_external_scanner_create(void) { return ts_calloc(1, sizeof(Scanner)); }
 
 void tree_sitter_puppet_external_scanner_destroy(void *payload) {
@@ -296,17 +371,28 @@ void tree_sitter_puppet_external_scanner_destroy(void *payload) {
 
 unsigned tree_sitter_puppet_external_scanner_serialize(void *payload, char *buffer) {
     Scanner *scanner = (Scanner *)payload;
-    if (scanner->heredocs.size > 0) {
-        memcpy(buffer, scanner->heredocs.contents, scanner->heredocs.size);
+    if (scanner->heredocs.size == 0 && !scanner->body_due && scanner->comment == 0) {
+        return 0;
     }
-    return scanner->heredocs.size;
+    buffer[0] = (char)scanner->body_due;
+    buffer[1] = (char)scanner->comment;
+    if (scanner->heredocs.size > 0) {
+        memcpy(buffer + HEADER_SIZE, scanner->heredocs.contents, scanner->heredocs.size);
+    }
+    return HEADER_SIZE + scanner->heredocs.size;
 }
 
 void tree_sitter_puppet_external_scanner_deserialize(void *payload, const char *buffer, unsigned length) {
     Scanner *scanner = (Scanner *)payload;
     array_clear(&scanner->heredocs);
-    if (length > 0) {
-        array_extend(&scanner->heredocs, length, (const uint8_t *)buffer);
+    scanner->body_due = false;
+    scanner->comment = 0;
+    if (length >= HEADER_SIZE) {
+        scanner->body_due = buffer[0] != 0;
+        scanner->comment = (uint8_t)buffer[1];
+    }
+    if (length > HEADER_SIZE) {
+        array_extend(&scanner->heredocs, length - HEADER_SIZE, (const uint8_t *)buffer + HEADER_SIZE);
     }
 }
 
@@ -318,6 +404,15 @@ bool tree_sitter_puppet_external_scanner_scan(void *payload, TSLexer *lexer, con
 
     uint8_t depth = depth_of(scanner);
     bool in_body = depth > 0 && (valid_symbols[HEREDOC_CONTENT] || valid_symbols[HEREDOC_END]);
+    int32_t next = find_record(scanner, depth, false);
+
+    if (scanner->body_due && valid_symbols[HEREDOC_BODY_START] && next >= 0) {
+        scanner->heredocs.contents[next + OPEN] = 1;
+        scanner->heredocs.contents[next + SPLIT] = 1;
+        scanner->body_due = false;
+        lexer->result_symbol = HEREDOC_BODY_START;
+        return true;
+    }
 
     if (valid_symbols[VARIABLE_SEPARATOR] && lexer->lookahead == ':') {
         advance(lexer);
@@ -337,14 +432,34 @@ bool tree_sitter_puppet_external_scanner_scan(void *payload, TSLexer *lexer, con
         return scan_body(scanner, lexer, depth, false);
     }
 
-    // Checked before any whitespace is skipped: inside a string, whitespace is content.
+    // Checked before any whitespace is skipped: inside a string or comment, whitespace is content.
+    if (next >= 0 && (valid_symbols[DOUBLE_STRING_CONTENT] || valid_symbols[SINGLE_STRING_CONTENT])) {
+        bool is_double = valid_symbols[DOUBLE_STRING_CONTENT];
+        int32_t c = lexer->lookahead;
+        if (c != (is_double ? '"' : '\'') && !(c == '$' && is_double)) {
+            lexer->result_symbol = is_double ? DOUBLE_STRING_CONTENT : SINGLE_STRING_CONTENT;
+            return scan_string_line(scanner, lexer, is_double ? '"' : '\'');
+        }
+    }
+    if (scanner->comment == depth + 1 && valid_symbols[COMMENT]) {
+        bool split = false;
+        if (!scan_comment_rest(lexer, next >= 0, &split)) {
+            return false;
+        }
+        scanner->body_due = split;
+        scanner->comment = split ? scanner->comment : 0;
+        lexer->result_symbol = COMMENT;
+        return true;
+    }
     if (valid_symbols[LONE_DOLLAR] && lexer->lookahead == '$') {
         advance(lexer);
         lexer->result_symbol = LONE_DOLLAR;
         return !follows_interpolation_dollar(lexer->lookahead);
     }
 
-    int32_t next = valid_symbols[HEREDOC_BODY_START] ? find_record(scanner, depth, false) : -1;
+    if (!valid_symbols[HEREDOC_BODY_START]) {
+        next = -1;
+    }
     bool new_line = false;
     while (iswspace(lexer->lookahead)) {
         bool newline = lexer->lookahead == '\n';
@@ -367,6 +482,22 @@ bool tree_sitter_puppet_external_scanner_scan(void *payload, TSLexer *lexer, con
     if (valid_symbols[CALL_PAREN] && !new_line && lexer->lookahead == '(') {
         advance(lexer);
         lexer->result_symbol = CALL_PAREN;
+        return true;
+    }
+    // A block comment that runs past the line while a heredoc awaits its body.
+    if (next >= 0 && valid_symbols[COMMENT] && lexer->lookahead == '/') {
+        advance(lexer);
+        if (lexer->lookahead != '*') {
+            return false;
+        }
+        advance(lexer);
+        bool split = false;
+        if (!scan_comment_rest(lexer, true, &split) || !split) {
+            return false;
+        }
+        scanner->body_due = true;
+        scanner->comment = depth + 1;
+        lexer->result_symbol = COMMENT;
         return true;
     }
     if (valid_symbols[HEREDOC_START] && lexer->lookahead == '@') {

@@ -24,6 +24,10 @@
   "tag"
   "plan"
   "apply"
+  "application"
+  "site"
+  "produces"
+  "consumes"
 ] @keyword
 
 [
@@ -81,6 +85,9 @@
 
 (plan_definition
   "plan" . (identifier) @function)
+
+(application_definition
+  "application" . (identifier) @type)
 
 (plan_definition
   "plan" . (class_identifier (identifier) @method . ))

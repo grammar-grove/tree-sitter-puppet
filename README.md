@@ -18,17 +18,10 @@ Later upstream changes are applied by hand too, never merged; the
 
 ## Known limitations
 
-- Puppet needs no separator between statements, so the grammar accepts some invalid text as several expressions, such
-  as `unless $a { } elsif $b { }`. Reserved words are also accepted where a name is expected.
-- An assignment is accepted after an operator, as in `!$a = 1` and `$a and $b = 1`, which Puppet rejects: ruling it
-  out would need a second copy of the expression rules.
-- A heredoc body is taken to start at the first newline after its `@(TAG)` that falls between two tokens. A string or
-  `/* */` comment that begins on that line and runs past its end delays the body, which is then read wrongly. Doing
-  otherwise would split those tokens in the scanner.
-- Heredocs are limited to a tag of 64 characters, and pending and open tags to the 1024 bytes of scanner state.
-- The `application`, `site`, `produces` and `consumes` constructs, removed in Puppet 7, are not parsed.
-- Resource expressions are parsed as statements, chain operands, parenthesized expressions and interpolations, not as
-  other values, such as `$a = file { 'x': }`: otherwise `if $a == Foo {` would be ambiguous.
+- Puppet needs no separator between statements, so invalid text such as `foo bar` is accepted as two expressions.
+  Puppet rejects these after parsing.
+- Heredoc tags are limited to 255 characters, and the tags that are pending or open at one time to the 1024 bytes that
+  tree-sitter keeps of a scanner's state.
 
 ## Use
 

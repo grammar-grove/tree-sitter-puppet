@@ -161,3 +161,79 @@ File <| tag == 'menu' and (owner != 'root' or mode == '0600') |>
             (identifier)
             (string
               (string_content))))))))
+
+================================================================================
+Resource expressions as values
+================================================================================
+
+$a = file { 'menu': }
+$b = [Package { 'rye': }, class { 'oven': }]
+notice(file { 'x': ensure => present })
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (assignment
+    (variable
+      (identifier))
+    (resource_declaration
+      (identifier)
+      (string
+        (string_content))))
+  (assignment
+    (variable
+      (identifier))
+    (array
+      (resource_declaration
+        (identifier)
+        (string
+          (string_content)))
+      (resource_declaration
+        (string
+          (string_content)))))
+  (function_call
+    (identifier)
+    (resource_declaration
+      (identifier)
+      (string
+        (string_content))
+      (attribute
+        (identifier)
+        (identifier)))))
+
+================================================================================
+Application orchestration
+================================================================================
+
+application bakery (String $db) { }
+site { bakery { 'one': } }
+Mysql produces Sql { user => $user }
+Apache consumes Sql { }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (application_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (builtin_type)
+        (variable
+          (identifier))))
+    (block))
+  (site_definition
+    (block
+      (resource_declaration
+        (identifier)
+        (string
+          (string_content)))))
+  (capability_mapping
+    (identifier)
+    (identifier)
+    (attribute
+      (identifier)
+      (variable
+        (identifier))))
+  (capability_mapping
+    (identifier)
+    (identifier)))

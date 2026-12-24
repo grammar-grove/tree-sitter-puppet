@@ -24,6 +24,30 @@ const PREC = {
   POSTFIX: 13,
 };
 
+// Words that cannot name anything, though they can name an attribute or a variable.
+const RESERVED = [
+  "and",
+  "case",
+  "class",
+  "default",
+  "define",
+  "else",
+  "elsif",
+  "false",
+  "function",
+  "if",
+  "in",
+  "inherits",
+  "node",
+  "or",
+  "true",
+  "undef",
+  "unless",
+];
+
+// Reserved words that are not also literals.
+const RESERVED_OPERATORS = RESERVED.filter((word) => !["default", "false", "true", "undef"].includes(word));
+
 // Functions that may be called without parentheses at the start of a statement.
 const STATEMENT_FUNCTIONS = [
   "debug",
@@ -44,6 +68,10 @@ module.exports = grammar({
 
   word: ($) => $.identifier,
 
+  reserved: {
+    global: (_) => RESERVED,
+  },
+
   externals: ($) => [
     $.heredoc_start,
     $._heredoc_body_start,
@@ -54,6 +82,10 @@ module.exports = grammar({
     $._call_paren,
     // A `::` in a variable name that a name follows: in a string, any other is text.
     $._variable_separator,
+    // These three are lexed by the scanner only where a heredoc body must interrupt them.
+    $.comment,
+    $._double_string_content,
+    $._single_string_content,
     $._error_sentinel,
   ],
 
@@ -65,6 +97,8 @@ module.exports = grammar({
     [$._search_operand, $.expression],
     [$._search_call, $.expression],
     [$._identifier, $.composite_type],
+    [$._statement_call, $.expression],
+    [$.type_declaration, $.expression],
   ],
 
   rules: {
@@ -78,6 +112,9 @@ module.exports = grammar({
         $.function_declaration,
         $.plan_definition,
         $.type_declaration,
+        $.application_definition,
+        $.site_definition,
+        $.capability_mapping,
         $._keyword_statement,
         $._operand,
         $.relation,
@@ -93,8 +130,9 @@ module.exports = grammar({
         alias($._statement_call, $.function_call),
       ),
 
-    // Resource expressions are not part of `expression`: `if $a == Foo {` would be ambiguous.
-    _operand: ($) => choice($.expression, $.resource_declaration, $.resource_default),
+    // What may stand where a value is taken. Resource expressions are not part of `expression`, as
+    // `if $a == Foo {` would be ambiguous, and neither are assignments, as `!$a = 1` is invalid.
+    _operand: ($) => choice($.expression, $.assignment, $.resource_declaration, $.resource_default),
 
     relation: ($) =>
       prec.left(
@@ -125,6 +163,21 @@ module.exports = grammar({
     // A Bolt task plan.
     plan_definition: ($) => seq("plan", $._identifier, optional($.parameter_list), $.block),
 
+    // Application orchestration, which Puppet 7 removed.
+    application_definition: ($) => seq("application", $._identifier, optional($.parameter_list), $.block),
+
+    site_definition: ($) => seq("site", $.block),
+
+    capability_mapping: ($) =>
+      seq(
+        field("type", choice($._identifier, $.resource_reference)),
+        choice("produces", "consumes"),
+        field("capability", $._identifier),
+        "{",
+        optional($._attributes),
+        "}",
+      ),
+
     type_declaration: ($) =>
       prec.right(seq("type", $._identifier, optional($.class_inherits), "=", choice($.type, $.hash))),
 
@@ -133,7 +186,7 @@ module.exports = grammar({
     parameter: ($) => seq(optional($.type), optional("*"), $.variable, optional(seq("=", $.expression))),
 
     assignment: ($) =>
-      prec.right(PREC.ASSIGNMENT, seq(choice($.variable, $.array), choice("=", "+=", "-="), $.expression)),
+      prec.right(PREC.ASSIGNMENT, seq(choice($.variable, $.array), choice("=", "+=", "-="), $._operand)),
 
     resource_declaration: ($) =>
       seq(
@@ -169,11 +222,11 @@ module.exports = grammar({
             "*",
             $.expression,
             // Words that start an expression or a statement may still name an attribute.
-            alias(choice("apply", "if", "unless", "case"), $.identifier),
+            alias(choice("apply", ...RESERVED_OPERATORS), $.identifier),
           ),
         ),
         choice("=>", "+>"),
-        field("value", $.expression),
+        field("value", $._operand),
       ),
 
     require_statement: ($) => seq("require", $._statement_arguments),
@@ -192,14 +245,21 @@ module.exports = grammar({
       ),
 
     // Without parentheses; with them it is an ordinary `function_call`, which is a value.
-    _statement_call: ($) => prec.right(1, seq($._statement_function, optional(sep1($.expression, ",")))),
+    _statement_call: ($) =>
+      choice(
+        prec.right(1, seq($._statement_function, optional(sep1($.expression, ",")))),
+        // `notice ($a), $b`: the parentheses belong to the first argument only.
+        prec.right(
+          seq($._statement_function, alias($._call_paren, "("), $.expression, ")", repeat1(seq(",", $.expression))),
+        ),
+      ),
 
     _statement_function: ($) => alias(choice(...STATEMENT_FUNCTIONS), $.identifier),
 
     // Trailing `key => value` arguments form a hash without braces.
     _arguments: ($) => seq(alias($._call_paren, "("), optional(seq(sep1($._argument, ","), optional(","))), ")"),
 
-    _argument: ($) => choice($.expression, $.attribute),
+    _argument: ($) => choice($._operand, $.attribute),
 
     function_call: ($) => prec.right(PREC.POSTFIX, seq($.expression, $._arguments, optional($.lambda))),
 
@@ -315,7 +375,6 @@ module.exports = grammar({
 
     expression: ($) =>
       choice(
-        $.assignment,
         $.unary_expression,
         $.binary_expression,
         $.parenthesized_expression,
@@ -331,6 +390,8 @@ module.exports = grammar({
         $.variable,
         $._identifier,
         $._statement_function,
+        // `type($value)` is a function, although `type` also declares an alias.
+        alias("type", $.identifier),
         $.array,
         $.hash,
         $.literal,
@@ -379,7 +440,11 @@ module.exports = grammar({
 
     parenthesized_expression: ($) => seq("(", $._operand, ")"),
 
-    field_expression: ($) => prec(PREC.POSTFIX, seq($.expression, ".", $._identifier)),
+    field_expression: ($) =>
+      prec(
+        PREC.POSTFIX,
+        seq($.expression, ".", choice($._identifier, alias(choice(...RESERVED_OPERATORS), $.identifier))),
+      ),
 
     // `$0`, `$1`, ... hold the captures of the last regular expression match.
     variable: ($) =>
@@ -396,7 +461,7 @@ module.exports = grammar({
         repeat1(seq(alias($._variable_separator, "::"), alias($._variable_name, $.identifier))),
       ),
 
-    array: ($) => seq("[", optional(seq(sep1($.expression, ","), optional(","))), "]"),
+    array: ($) => seq("[", optional(seq(sep1($._operand, ","), optional(","))), "]"),
 
     hash: ($) => seq("{", optional($._attributes), "}"),
 
@@ -465,7 +530,7 @@ module.exports = grammar({
     // In `${if}`, `${class['a']}` and `${apply.foo}` a keyword names a variable.
     _keyword_variable: ($) =>
       choice(
-        alias(choice("if", "unless", "case", "class", "apply"), $.identifier),
+        alias(choice("apply", ...RESERVED_OPERATORS), $.identifier),
         alias($._keyword_access, $.resource_reference),
         alias($._keyword_field, $.field_expression),
       ),
@@ -500,10 +565,13 @@ module.exports = grammar({
         1,
         seq(
           choice(seq(choice($.identifier, $._statement_function), $._name_separator), "::"),
-          $.identifier,
-          repeat(seq($._name_separator, $.identifier)),
+          $._name_segment,
+          repeat(seq($._name_separator, $._name_segment)),
         ),
       ),
+
+    // A reserved word may follow `::`, as in `apache::default`.
+    _name_segment: ($) => choice($.identifier, alias(choice(...RESERVED), $.identifier)),
 
     _name_separator: (_) => alias(token.immediate(prec(1, "::")), "::"),
 

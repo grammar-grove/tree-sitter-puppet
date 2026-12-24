@@ -379,3 +379,56 @@ info::x { 'a': }
       (identifier))
     (string
       (string_content))))
+
+================================================================================
+Parentheses around the first argument of a statement call
+================================================================================
+
+notice ($a), $b
+notice ($a) + 1
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_call
+    (identifier)
+    (variable
+      (identifier))
+    (variable
+      (identifier)))
+  (binary_expression
+    (function_call
+      (identifier)
+      (variable
+        (identifier)))
+    (number)))
+
+================================================================================
+Assignments where a value is taken
+================================================================================
+
+$a = $b = 1
+notice($c = 2)
+($d = 3)
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (assignment
+    (variable
+      (identifier))
+    (assignment
+      (variable
+        (identifier))
+      (number)))
+  (function_call
+    (identifier)
+    (assignment
+      (variable
+        (identifier))
+      (number)))
+  (parenthesized_expression
+    (assignment
+      (variable
+        (identifier))
+      (number))))
