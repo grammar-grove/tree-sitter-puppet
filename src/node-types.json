@@ -1030,7 +1030,7 @@
         "required": true,
         "types": [
           {
-            "type": "expression",
+            "type": "field_expression",
             "named": true
           }
         ]
@@ -1723,6 +1723,10 @@
   },
   {
     "type": "*",
+    "named": false
+  },
+  {
+    "type": "*/",
     "named": false
   },
   {

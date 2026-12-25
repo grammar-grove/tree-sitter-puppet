@@ -432,3 +432,52 @@ notice($c = 2)
       (variable
         (identifier))
       (number))))
+
+================================================================================
+Semicolons after statements
+================================================================================
+
+$a = 1; if $a { notice $a; }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (assignment
+    (variable
+      (identifier))
+    (number))
+  (if_statement
+    (variable
+      (identifier))
+    (block
+      (function_call
+        (identifier)
+        (variable
+          (identifier))))))
+
+================================================================================
+A lambda parameter with a default before the closing pipe
+================================================================================
+
+$x = $y.map |$i, $j = 1| { $j }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (assignment
+    (variable
+      (identifier))
+    (iterator_statement
+      (field_expression
+        (variable
+          (identifier))
+        (identifier))
+      (variable
+        (identifier))
+      (parameter
+        (variable
+          (identifier))
+        (number))
+      (block
+        (variable
+          (identifier))))))

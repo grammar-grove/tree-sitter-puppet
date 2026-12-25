@@ -89,7 +89,7 @@ module.exports = grammar({
     $._error_sentinel,
   ],
 
-  extras: ($) => [$.comment, $.heredoc_body, /\s/],
+  extras: ($) => [$.comment, $._unterminated_comment, $.heredoc_body, /\s/],
 
   supertypes: ($) => [$.expression, $.literal, $.statement, $.type],
 
@@ -102,7 +102,10 @@ module.exports = grammar({
   ],
 
   rules: {
-    source_file: ($) => repeat($.statement),
+    source_file: ($) => repeat($._separated_statement),
+
+    // Statements need no separator, but a `;` may follow each.
+    _separated_statement: ($) => seq($.statement, optional(";")),
 
     statement: ($) =>
       choice(
@@ -144,7 +147,7 @@ module.exports = grammar({
         ),
       ),
 
-    block: ($) => seq("{", repeat($.statement), "}"),
+    block: ($) => seq("{", repeat($._separated_statement), "}"),
 
     class_definition: ($) =>
       seq("class", $._identifier, optional($.parameter_list), optional($.class_inherits), $.block),
@@ -274,7 +277,9 @@ module.exports = grammar({
       prec(
         PREC.POSTFIX,
         seq(
-          field("iterator", $.expression),
+          // Only a method takes a lambda without parentheses: after any other value, as in the
+          // default of `|$i, $j = 1|`, the `|` closes the parameters.
+          field("iterator", $.field_expression),
           "|",
           optional($._lambda_parameters),
           "|",
@@ -577,6 +582,12 @@ module.exports = grammar({
 
     // A bare word may hold hyphens, as in `display-name => 'x'`.
     identifier: (_) => /[a-zA-Z_]([a-zA-Z0-9_-]*[a-zA-Z0-9_])?/,
+
+    // A block comment that runs to the end of the file is one token that then lacks its `*/`. It is
+    // an error, and no later `/*` rescans the rest of the file.
+    _unterminated_comment: ($) => seq($._open_comment, "*/"),
+
+    _open_comment: (_) => token(seq("/*", /([^*]|\*+[^*/])*\**/)),
 
     comment: (_) =>
       token(

@@ -7,8 +7,29 @@
       "type": "REPEAT",
       "content": {
         "type": "SYMBOL",
-        "name": "statement"
+        "name": "_separated_statement"
       }
+    },
+    "_separated_statement": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "statement"
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "STRING",
+              "value": ";"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        }
+      ]
     },
     "statement": {
       "type": "CHOICE",
@@ -185,7 +206,7 @@
           "type": "REPEAT",
           "content": {
             "type": "SYMBOL",
-            "name": "statement"
+            "name": "_separated_statement"
           }
         },
         {
@@ -1559,7 +1580,7 @@
             "name": "iterator",
             "content": {
               "type": "SYMBOL",
-              "name": "expression"
+              "name": "field_expression"
             }
           },
           {
@@ -4259,6 +4280,35 @@
       "type": "PATTERN",
       "value": "[a-zA-Z_]([a-zA-Z0-9_-]*[a-zA-Z0-9_])?"
     },
+    "_unterminated_comment": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "_open_comment"
+        },
+        {
+          "type": "STRING",
+          "value": "*/"
+        }
+      ]
+    },
+    "_open_comment": {
+      "type": "TOKEN",
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "STRING",
+            "value": "/*"
+          },
+          {
+            "type": "PATTERN",
+            "value": "([^*]|\\*+[^*/])*\\**"
+          }
+        ]
+      }
+    },
     "comment": {
       "type": "TOKEN",
       "content": {
@@ -4302,6 +4352,10 @@
     {
       "type": "SYMBOL",
       "name": "comment"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_unterminated_comment"
     },
     {
       "type": "SYMBOL",
