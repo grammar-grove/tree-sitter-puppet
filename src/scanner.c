@@ -189,7 +189,9 @@ static bool scan_start(Scanner *scanner, TSLexer *lexer) {
     if (HEADER_SIZE + scanner->heredocs.size + size > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) {
         return false;
     }
-    array_push(&scanner->heredocs, depth_of(scanner));
+    // Read first: `array_push` grows the array before evaluating its argument on some compilers.
+    uint8_t depth = depth_of(scanner);
+    array_push(&scanner->heredocs, depth);
     array_push(&scanner->heredocs, 0);
     array_push(&scanner->heredocs, 0);
     array_push(&scanner->heredocs, heredoc.flags);
