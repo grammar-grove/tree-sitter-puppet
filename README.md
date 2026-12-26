@@ -20,7 +20,7 @@ Later upstream changes are applied by hand too, never merged; the
 
 - Puppet needs no separator between statements, so invalid text such as `foo bar` is accepted as two expressions.
   Puppet rejects these after parsing.
-- Heredoc tags are limited to 255 characters, and the tags that are pending or open at one time to the 1024 bytes that
+- Heredoc tags are limited to 254 characters, and the tags that are pending or open at one time to the 1024 bytes that
   tree-sitter keeps of a scanner's state.
 
 ## Use
